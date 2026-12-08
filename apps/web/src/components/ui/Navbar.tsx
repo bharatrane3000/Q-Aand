@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Bell,
+  ChevronDown,
   Compass,
   Globe,
   LogOut,
@@ -102,18 +103,21 @@ export function Navbar() {
           </Link>
 
           {/* Language Picker */}
-          <select
-            aria-label="Preferred Language"
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-            className="hidden sm:block input-surface text-xs px-2.5 py-2 cursor-pointer shrink-0 min-w-[92px]"
-          >
-            {SUPPORTED_LANGUAGES.filter((l) => l.uiReady).map((lang) => (
-              <option key={lang.code} value={lang.code}>
-                {lang.nativeName}
-              </option>
-            ))}
-          </select>
+          <div className="relative hidden sm:flex items-center shrink-0">
+            <select
+              aria-label="Preferred Language"
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+              className="input-surface appearance-none text-xs pl-3 pr-8 py-2 cursor-pointer whitespace-nowrap"
+            >
+              {SUPPORTED_LANGUAGES.filter((l) => l.uiReady).map((lang) => (
+                <option key={lang.code} value={lang.code}>
+                  {lang.nativeName}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] absolute right-2.5 pointer-events-none" />
+          </div>
 
           {/* Theme Toggle */}
           <button
@@ -224,7 +228,7 @@ export function Navbar() {
               </Link>
               <Link
                 href="/register"
-                className="hidden sm:inline-flex px-3.5 py-2 rounded-xl border border-indigo-500/40 bg-indigo-500/10 text-indigo-300 text-sm font-semibold hover:bg-indigo-500/20 transition"
+                className="hidden sm:inline-flex px-3.5 py-2 rounded-xl border border-indigo-500/40 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-sm font-semibold hover:bg-indigo-500/20 transition whitespace-nowrap"
               >
                 {t('auth.register')}
               </Link>
