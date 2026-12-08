@@ -1,0 +1,31 @@
+{
+  "name": "globalqa-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Global Q&A Community Platform — One World. Unlimited Questions. Unlimited Answers.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev --workspace=@globalqa/web",
+    "dev:mobile": "npm run start --workspace=@globalqa/mobile",
+    "build:shared": "npm run build --workspace=@globalqa/shared",
+    "build:supabase": "npm run build --workspace=@globalqa/supabase",
+    "build:web": "npm run build --workspace=@globalqa/web",
+    "build": "npm run build:shared && npm run build:supabase && npm run build:web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:db": "vitest run tests/db"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.14",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  }
+}
