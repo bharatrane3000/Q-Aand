@@ -93,6 +93,9 @@ BEGIN
   IF p_user_id IS NULL THEN
     RAISE EXCEPTION 'Authentication required';
   END IF;
+  IF auth.uid() IS NOT NULL AND auth.uid() <> p_user_id THEN
+    RAISE EXCEPTION 'Forbidden: voter mismatch with authenticated session';
+  END IF;
 
   SELECT * INTO v_poll FROM public.polls WHERE id = p_poll_id FOR UPDATE;
   IF v_poll.id IS NULL OR v_poll.is_closed OR (v_poll.closes_at IS NOT NULL AND v_poll.closes_at < NOW()) THEN
@@ -300,6 +303,9 @@ DECLARE
 BEGIN
   IF p_reviewer_id IS NULL THEN
     RAISE EXCEPTION 'Authentication required';
+  END IF;
+  IF auth.uid() IS NOT NULL AND auth.uid() <> p_reviewer_id THEN
+    RAISE EXCEPTION 'Forbidden: reviewer mismatch with authenticated session';
   END IF;
 
   SELECT role INTO v_reviewer_role FROM public.users WHERE id = p_reviewer_id;

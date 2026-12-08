@@ -92,10 +92,10 @@ export function Navbar() {
         </form>
 
         {/* Right Controls */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <Link
             href="/ask"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition shadow-sm"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition shadow-sm whitespace-nowrap shrink-0"
           >
             <PlusCircle className="w-4 h-4" />
             <span className="hidden sm:inline">{t('question.askCta')}</span>
@@ -106,7 +106,7 @@ export function Navbar() {
             aria-label="Preferred Language"
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
-            className="hidden sm:block input-surface text-xs px-2.5 py-2 cursor-pointer"
+            className="hidden sm:block input-surface text-xs px-2.5 py-2 cursor-pointer shrink-0 min-w-[92px]"
           >
             {SUPPORTED_LANGUAGES.filter((l) => l.uiReady).map((lang) => (
               <option key={lang.code} value={lang.code}>

@@ -102,6 +102,14 @@ export async function POST(request: NextRequest) {
           .select('id')
           .maybeSingle();
         tagRow = insertedTag;
+        if (!tagRow) {
+          const { data: refetched } = await supabase
+            .from('tags')
+            .select('id')
+            .eq('slug', tagSlug)
+            .maybeSingle();
+          tagRow = refetched;
+        }
       }
 
       if (tagRow) {

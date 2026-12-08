@@ -151,14 +151,17 @@ describe('PostgreSQL Schema, Reputation Engine, Ranks, Expert Verification & Lea
     );
     const commentId = cRes.rows[0].id;
 
+    await setAuthUid(USER_ALICE);
     await db.query(`SELECT public.mark_comment_helpful($1, $2)`, [commentId, USER_ALICE]);
     // Calling mark_comment_helpful again by another user should NOT duplicate +3
+    await setAuthUid(USER_BOB);
     await db.query(`SELECT public.mark_comment_helpful($1, $2)`, [commentId, USER_BOB]);
 
     const carolRep = await db.query<{ reputation_points: number }>('SELECT reputation_points FROM public.profiles WHERE id = $1', [USER_CAROL]);
     expect(carolRep.rows[0].reputation_points).toBe(3);
 
     // Admin awards Verified Helpful Bonus on Bob's answer -> +15 (total 77), deduplicated!
+    await setAuthUid(USER_ADMIN);
     await db.query(`SELECT public.award_verified_helpful_bonus($1, $2)`, [answerId, USER_ADMIN]);
     bobRep = await db.query<{ reputation_points: number }>('SELECT reputation_points FROM public.profiles WHERE id = $1', [USER_BOB]);
     expect(bobRep.rows[0].reputation_points).toBe(77);
@@ -213,11 +216,13 @@ describe('PostgreSQL Schema, Reputation Engine, Ranks, Expert Verification & Lea
     const appId = appRes.rows[0].id;
 
     // Non-admin cannot approve
+    await setAuthUid(USER_CAROL);
     await expect(
       db.query(`SELECT public.review_expert_application($1, 'approved', 'self approve', $2)`, [appId, USER_CAROL])
     ).rejects.toThrow(/administrators or moderators/i);
 
     // Admin approves
+    await setAuthUid(USER_ADMIN);
     await db.query(`SELECT public.review_expert_application($1, 'approved', 'Verified credentials', $2)`, [appId, USER_ADMIN]);
 
     const carol = await db.query<{ contribution_tier: string }>(
@@ -267,6 +272,7 @@ describe('PostgreSQL Schema, Reputation Engine, Ranks, Expert Verification & Lea
     );
     const opt1 = optRes.rows[0].id;
 
+    await setAuthUid(USER_ALICE);
     await db.query(`SELECT public.cast_poll_vote($1, $2, $3)`, [pollId, opt1, USER_ALICE]);
     await expect(db.query(`SELECT public.cast_poll_vote($1, $2, $3)`, [pollId, opt1, USER_ALICE])).rejects.toThrow(/already voted/i);
   });
@@ -298,5 +304,42 @@ describe('PostgreSQL Schema, Reputation Engine, Ranks, Expert Verification & Lea
     );
     expect(txRes.rows[0].event_type).toBe('penalty_spam');
     expect(txRes.rows[0].points_delta).toBe(-50);
+  });
+
+  it('enforces PostgREST profile FKs and blocks authenticated RPC abuse & actor impersonation', async () => {
+    // 1. Verify PostgREST-named FKs directly point to public.profiles(id)
+    const fks = await db.query<{ conname: string; target_table: string }>(
+      `SELECT c.conname, c.confrelid::regclass::text AS target_table
+       FROM pg_constraint c
+       WHERE c.conname IN (
+         'questions_author_id_fkey',
+         'answers_author_id_fkey',
+         'comments_author_id_fkey',
+         'notifications_actor_id_fkey',
+         'messages_sender_id_fkey',
+         'messages_recipient_id_fkey'
+       )
+       ORDER BY c.conname`
+    );
+    expect(fks.rows).toHaveLength(6);
+    for (const fk of fks.rows) {
+      expect(fk.target_table).toBe('profiles');
+    }
+
+    // 2. Verify authenticated role cannot invoke apply_reputation_event directly
+    await setAuthUid(USER_ALICE);
+    await expect(
+      db.exec(
+        `SET LOCAL ROLE authenticated; SELECT public.apply_reputation_event('${USER_ALICE}', '${USER_ALICE}', 'admin_adjustment', 9999, 'hack', '${USER_ALICE}', NULL, 'forged'); RESET ROLE;`
+      )
+    ).rejects.toThrow(/permission denied/i);
+
+    // 3. Verify authenticated user cannot impersonate another actor in select_best_answer
+    const q = await db.query<{ id: string }>('SELECT id FROM public.questions LIMIT 1');
+    const a = await db.query<{ id: string }>('SELECT id FROM public.answers LIMIT 1');
+    await setAuthUid(USER_CAROL);
+    await expect(
+      db.query(`SELECT public.select_best_answer($1, $2, $3)`, [q.rows[0].id, a.rows[0].id, USER_ALICE])
+    ).rejects.toThrow(/mismatch/i);
   });
 });

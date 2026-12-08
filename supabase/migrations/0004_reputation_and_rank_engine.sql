@@ -831,6 +831,9 @@ BEGIN
   IF p_actor_id IS NULL THEN
     RAISE EXCEPTION 'Authentication required';
   END IF;
+  IF auth.uid() IS NOT NULL AND auth.uid() <> p_actor_id THEN
+    RAISE EXCEPTION 'Forbidden: actor mismatch with authenticated session';
+  END IF;
 
   SELECT role INTO v_actor_role FROM public.users WHERE id = p_actor_id;
   SELECT id, author_id, best_answer_id, title INTO v_question
@@ -950,9 +953,13 @@ AS $$
 DECLARE
   v_comment RECORD;
   v_pts INTEGER;
+  v_mark_id UUID;
 BEGIN
   IF p_marker_id IS NULL THEN
     RAISE EXCEPTION 'Authentication required';
+  END IF;
+  IF auth.uid() IS NOT NULL AND auth.uid() <> p_marker_id THEN
+    RAISE EXCEPTION 'Forbidden: marker mismatch with authenticated session';
   END IF;
 
   SELECT id, author_id, is_removed INTO v_comment FROM public.comments WHERE id = p_comment_id;
@@ -965,7 +972,12 @@ BEGIN
 
   INSERT INTO public.helpful_marks (marker_id, target_type, target_id)
   VALUES (p_marker_id, 'comment', p_comment_id)
-  ON CONFLICT DO NOTHING;
+  ON CONFLICT DO NOTHING
+  RETURNING id INTO v_mark_id;
+
+  IF v_mark_id IS NULL THEN
+    RETURN FALSE;
+  END IF;
 
   UPDATE public.comments SET is_helpful = TRUE WHERE id = p_comment_id;
   UPDATE public.profiles SET helpful_contributions_count = helpful_contributions_count + 1 WHERE id = v_comment.author_id;
@@ -1001,9 +1013,13 @@ DECLARE
   v_marker_tier public.contribution_tier;
   v_answer RECORD;
   v_pts INTEGER;
+  v_mark_id UUID;
 BEGIN
   IF p_marker_id IS NULL THEN
     RAISE EXCEPTION 'Authentication required';
+  END IF;
+  IF auth.uid() IS NOT NULL AND auth.uid() <> p_marker_id THEN
+    RAISE EXCEPTION 'Forbidden: marker mismatch with authenticated session';
   END IF;
 
   SELECT u.role, p.contribution_tier
@@ -1027,7 +1043,12 @@ BEGIN
 
   INSERT INTO public.helpful_marks (marker_id, target_type, target_id)
   VALUES (p_marker_id, 'answer', p_answer_id)
-  ON CONFLICT DO NOTHING;
+  ON CONFLICT DO NOTHING
+  RETURNING id INTO v_mark_id;
+
+  IF v_mark_id IS NULL THEN
+    RETURN FALSE;
+  END IF;
 
   UPDATE public.answers SET helpful_count = helpful_count + 1 WHERE id = p_answer_id;
   UPDATE public.profiles SET helpful_contributions_count = helpful_contributions_count + 1 WHERE id = v_answer.author_id;

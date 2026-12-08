@@ -266,3 +266,8 @@ CREATE POLICY user_push_tokens_manage_own ON public.user_push_tokens
 CREATE POLICY announcements_select_public ON public.announcements FOR SELECT USING (TRUE);
 CREATE POLICY announcements_manage_staff ON public.announcements
   FOR ALL USING (public.is_staff()) WITH CHECK (public.is_staff());
+
+-- Lock down internal SECURITY DEFINER reputation & snapshot mutators so clients cannot invoke them via PostgREST RPC
+REVOKE ALL ON FUNCTION public.apply_reputation_event(UUID, UUID, public.reputation_event_type, INTEGER, TEXT, UUID, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.award_badge_if_missing(UUID, TEXT, UUID, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.refresh_leaderboard_snapshots(TEXT) FROM PUBLIC, anon, authenticated;

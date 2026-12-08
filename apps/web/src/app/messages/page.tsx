@@ -62,6 +62,17 @@ export default function MessagesPage() {
   }, [loadMessages]);
 
   useEffect(() => {
+    if (!user || !activePeerId || !isWebSupabaseConfigured()) return;
+    const supabase = createWebBrowserClient();
+    void supabase
+      .from('messages')
+      .update({ is_read: true, read_at: new Date().toISOString() })
+      .eq('sender_id', activePeerId)
+      .eq('recipient_id', user.id)
+      .eq('is_read', false);
+  }, [user, activePeerId]);
+
+  useEffect(() => {
     if (!user || !isWebSupabaseConfigured()) return;
     const supabase = createWebBrowserClient();
     const ch = supabase

@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS public.categories (
 -- 4. questions
 CREATE TABLE IF NOT EXISTS public.questions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  author_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  author_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   category_id UUID NOT NULL REFERENCES public.categories(id) ON DELETE RESTRICT,
   title TEXT NOT NULL CHECK (char_length(title) BETWEEN 10 AND 240),
   slug TEXT NOT NULL UNIQUE,
@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS public.questions (
 CREATE TABLE IF NOT EXISTS public.answers (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   question_id UUID NOT NULL REFERENCES public.questions(id) ON DELETE CASCADE,
-  author_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  author_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   body TEXT NOT NULL CHECK (char_length(body) BETWEEN 10 AND 30000),
   code_snippets JSONB NOT NULL DEFAULT '[]'::jsonb,
   attachments JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS public.comments (
   answer_id UUID NOT NULL REFERENCES public.answers(id) ON DELETE CASCADE,
   question_id UUID NOT NULL REFERENCES public.questions(id) ON DELETE CASCADE,
   parent_comment_id UUID REFERENCES public.comments(id) ON DELETE CASCADE,
-  author_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  author_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   body TEXT NOT NULL CHECK (char_length(body) BETWEEN 2 AND 2000),
   upvotes_count INTEGER NOT NULL DEFAULT 0 CHECK (upvotes_count >= 0),
   is_helpful BOOLEAN NOT NULL DEFAULT FALSE,
@@ -174,7 +174,7 @@ CREATE TABLE IF NOT EXISTS public.follows (
 CREATE TABLE IF NOT EXISTS public.notifications (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   recipient_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
-  actor_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
+  actor_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
   type public.notification_type NOT NULL,
   title TEXT NOT NULL,
   body TEXT NOT NULL,
@@ -190,8 +190,8 @@ CREATE TABLE IF NOT EXISTS public.notifications (
 -- 12. messages (1:1 private messaging)
 CREATE TABLE IF NOT EXISTS public.messages (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  sender_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
-  recipient_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  sender_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  recipient_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   body TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 5000),
   attachments JSONB NOT NULL DEFAULT '[]'::jsonb,
   is_read BOOLEAN NOT NULL DEFAULT FALSE,
@@ -245,7 +245,7 @@ CREATE TABLE IF NOT EXISTS public.reputation_transactions (
 -- 16. expert_applications
 CREATE TABLE IF NOT EXISTS public.expert_applications (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   category_id UUID NOT NULL REFERENCES public.categories(id) ON DELETE RESTRICT,
   full_legal_name TEXT NOT NULL CHECK (char_length(full_legal_name) BETWEEN 2 AND 120),
   headline TEXT NOT NULL CHECK (char_length(headline) BETWEEN 5 AND 140),
@@ -264,7 +264,7 @@ CREATE TABLE IF NOT EXISTS public.expert_applications (
 -- 17. reports
 CREATE TABLE IF NOT EXISTS public.reports (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  reporter_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  reporter_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   target_type public.report_target_type NOT NULL,
   target_id UUID NOT NULL,
   reason public.report_reason NOT NULL,
@@ -288,7 +288,7 @@ CREATE TABLE IF NOT EXISTS public.saved_questions (
 -- 19. moderation_logs
 CREATE TABLE IF NOT EXISTS public.moderation_logs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  actor_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
+  actor_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
   action TEXT NOT NULL,
   target_type TEXT NOT NULL,
   target_id UUID,
@@ -336,7 +336,7 @@ CREATE TABLE IF NOT EXISTS public.user_blocks (
 -- 23. polls, poll_options, poll_votes (community polls)
 CREATE TABLE IF NOT EXISTS public.polls (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  author_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  author_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   category_id UUID REFERENCES public.categories(id) ON DELETE SET NULL,
   question_id UUID REFERENCES public.questions(id) ON DELETE CASCADE,
   prompt TEXT NOT NULL CHECK (char_length(prompt) BETWEEN 5 AND 280),
@@ -386,7 +386,7 @@ CREATE TABLE IF NOT EXISTS public.user_push_tokens (
 -- 26. appeals (user suspension & penalty appeals)
 CREATE TABLE IF NOT EXISTS public.appeals (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   moderation_log_id UUID REFERENCES public.moderation_logs(id) ON DELETE SET NULL,
   appeal_text TEXT NOT NULL CHECK (char_length(appeal_text) BETWEEN 15 AND 3000),
   status public.appeal_status NOT NULL DEFAULT 'pending',

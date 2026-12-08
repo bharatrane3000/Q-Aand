@@ -60,6 +60,10 @@ export function QuestionDetailClient({
   const [editTitle, setEditTitle] = useState(initialQuestion.title);
   const [editBody, setEditBody] = useState(initialQuestion.body);
 
+  // Edit answer state
+  const [editingAnswerId, setEditingAnswerId] = useState<string | null>(null);
+  const [editAnswerBody, setEditAnswerBody] = useState('');
+
   // Answer submission state
   const [answerBody, setAnswerBody] = useState('');
   const [codeLang, setCodeLang] = useState('typescript');
@@ -712,7 +716,51 @@ export function QuestionDetailClient({
                 )}
               </div>
 
-              <MarkdownContent content={ans.body} />
+              {editingAnswerId === ans.id ? (
+                <div className="space-y-3">
+                  <textarea
+                    rows={5}
+                    value={editAnswerBody}
+                    onChange={(e) => setEditAnswerBody(e.target.value)}
+                    className="input-surface w-full px-3.5 py-2 text-sm"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await fetch(`/api/answers/${ans.id}`, {
+                          method: 'PATCH',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ body: editAnswerBody }),
+                        });
+                        const data = await res.json();
+                        if (!res.ok) {
+                          setStatusError(data.error || 'Could not update answer');
+                          return;
+                        }
+                        setAnswers((prev) =>
+                          prev.map((a) =>
+                            a.id === ans.id ? { ...a, body: editAnswerBody } : a
+                          )
+                        );
+                        setEditingAnswerId(null);
+                      }}
+                      className="px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold"
+                    >
+                      Save Answer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingAnswerId(null)}
+                      className="px-3.5 py-1.5 rounded-xl bg-white/10 text-xs"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <MarkdownContent content={ans.body} />
+              )}
 
               {ans.code_snippets && ans.code_snippets.length > 0 && (
                 <div className="space-y-2">
@@ -784,13 +832,25 @@ export function QuestionDetailClient({
 
                 <div className="flex items-center gap-2">
                   {(user?.id === ans.author_id || isStaff) && (
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteAnswer(ans.id)}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded text-rose-400 hover:bg-rose-500/10"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" /> Delete
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingAnswerId(ans.id);
+                          setEditAnswerBody(ans.body);
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded text-[var(--text-secondary)] hover:bg-white/10"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteAnswer(ans.id)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded text-rose-400 hover:bg-rose-500/10"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Delete
+                      </button>
+                    </>
                   )}
                   {user && user.id !== ans.author_id && (
                     <button

@@ -195,7 +195,7 @@ CREATE TABLE IF NOT EXISTS public.categories (
 -- 4. questions
 CREATE TABLE IF NOT EXISTS public.questions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  author_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  author_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   category_id UUID NOT NULL REFERENCES public.categories(id) ON DELETE RESTRICT,
   title TEXT NOT NULL CHECK (char_length(title) BETWEEN 10 AND 240),
   slug TEXT NOT NULL UNIQUE,
@@ -228,7 +228,7 @@ CREATE TABLE IF NOT EXISTS public.questions (
 CREATE TABLE IF NOT EXISTS public.answers (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   question_id UUID NOT NULL REFERENCES public.questions(id) ON DELETE CASCADE,
-  author_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  author_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   body TEXT NOT NULL CHECK (char_length(body) BETWEEN 10 AND 30000),
   code_snippets JSONB NOT NULL DEFAULT '[]'::jsonb,
   attachments JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -260,7 +260,7 @@ CREATE TABLE IF NOT EXISTS public.comments (
   answer_id UUID NOT NULL REFERENCES public.answers(id) ON DELETE CASCADE,
   question_id UUID NOT NULL REFERENCES public.questions(id) ON DELETE CASCADE,
   parent_comment_id UUID REFERENCES public.comments(id) ON DELETE CASCADE,
-  author_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  author_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   body TEXT NOT NULL CHECK (char_length(body) BETWEEN 2 AND 2000),
   upvotes_count INTEGER NOT NULL DEFAULT 0 CHECK (upvotes_count >= 0),
   is_helpful BOOLEAN NOT NULL DEFAULT FALSE,
@@ -311,7 +311,7 @@ CREATE TABLE IF NOT EXISTS public.follows (
 CREATE TABLE IF NOT EXISTS public.notifications (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   recipient_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
-  actor_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
+  actor_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
   type public.notification_type NOT NULL,
   title TEXT NOT NULL,
   body TEXT NOT NULL,
@@ -327,8 +327,8 @@ CREATE TABLE IF NOT EXISTS public.notifications (
 -- 12. messages (1:1 private messaging)
 CREATE TABLE IF NOT EXISTS public.messages (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  sender_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
-  recipient_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  sender_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  recipient_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   body TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 5000),
   attachments JSONB NOT NULL DEFAULT '[]'::jsonb,
   is_read BOOLEAN NOT NULL DEFAULT FALSE,
@@ -382,7 +382,7 @@ CREATE TABLE IF NOT EXISTS public.reputation_transactions (
 -- 16. expert_applications
 CREATE TABLE IF NOT EXISTS public.expert_applications (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   category_id UUID NOT NULL REFERENCES public.categories(id) ON DELETE RESTRICT,
   full_legal_name TEXT NOT NULL CHECK (char_length(full_legal_name) BETWEEN 2 AND 120),
   headline TEXT NOT NULL CHECK (char_length(headline) BETWEEN 5 AND 140),
@@ -401,7 +401,7 @@ CREATE TABLE IF NOT EXISTS public.expert_applications (
 -- 17. reports
 CREATE TABLE IF NOT EXISTS public.reports (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  reporter_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  reporter_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   target_type public.report_target_type NOT NULL,
   target_id UUID NOT NULL,
   reason public.report_reason NOT NULL,
@@ -425,7 +425,7 @@ CREATE TABLE IF NOT EXISTS public.saved_questions (
 -- 19. moderation_logs
 CREATE TABLE IF NOT EXISTS public.moderation_logs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  actor_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
+  actor_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
   action TEXT NOT NULL,
   target_type TEXT NOT NULL,
   target_id UUID,
@@ -473,7 +473,7 @@ CREATE TABLE IF NOT EXISTS public.user_blocks (
 -- 23. polls, poll_options, poll_votes (community polls)
 CREATE TABLE IF NOT EXISTS public.polls (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  author_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  author_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   category_id UUID REFERENCES public.categories(id) ON DELETE SET NULL,
   question_id UUID REFERENCES public.questions(id) ON DELETE CASCADE,
   prompt TEXT NOT NULL CHECK (char_length(prompt) BETWEEN 5 AND 280),
@@ -523,7 +523,7 @@ CREATE TABLE IF NOT EXISTS public.user_push_tokens (
 -- 26. appeals (user suspension & penalty appeals)
 CREATE TABLE IF NOT EXISTS public.appeals (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   moderation_log_id UUID REFERENCES public.moderation_logs(id) ON DELETE SET NULL,
   appeal_text TEXT NOT NULL CHECK (char_length(appeal_text) BETWEEN 15 AND 3000),
   status public.appeal_status NOT NULL DEFAULT 'pending',
@@ -1473,6 +1473,9 @@ BEGIN
   IF p_actor_id IS NULL THEN
     RAISE EXCEPTION 'Authentication required';
   END IF;
+  IF auth.uid() IS NOT NULL AND auth.uid() <> p_actor_id THEN
+    RAISE EXCEPTION 'Forbidden: actor mismatch with authenticated session';
+  END IF;
 
   SELECT role INTO v_actor_role FROM public.users WHERE id = p_actor_id;
   SELECT id, author_id, best_answer_id, title INTO v_question
@@ -1592,9 +1595,13 @@ AS $$
 DECLARE
   v_comment RECORD;
   v_pts INTEGER;
+  v_mark_id UUID;
 BEGIN
   IF p_marker_id IS NULL THEN
     RAISE EXCEPTION 'Authentication required';
+  END IF;
+  IF auth.uid() IS NOT NULL AND auth.uid() <> p_marker_id THEN
+    RAISE EXCEPTION 'Forbidden: marker mismatch with authenticated session';
   END IF;
 
   SELECT id, author_id, is_removed INTO v_comment FROM public.comments WHERE id = p_comment_id;
@@ -1607,7 +1614,12 @@ BEGIN
 
   INSERT INTO public.helpful_marks (marker_id, target_type, target_id)
   VALUES (p_marker_id, 'comment', p_comment_id)
-  ON CONFLICT DO NOTHING;
+  ON CONFLICT DO NOTHING
+  RETURNING id INTO v_mark_id;
+
+  IF v_mark_id IS NULL THEN
+    RETURN FALSE;
+  END IF;
 
   UPDATE public.comments SET is_helpful = TRUE WHERE id = p_comment_id;
   UPDATE public.profiles SET helpful_contributions_count = helpful_contributions_count + 1 WHERE id = v_comment.author_id;
@@ -1643,9 +1655,13 @@ DECLARE
   v_marker_tier public.contribution_tier;
   v_answer RECORD;
   v_pts INTEGER;
+  v_mark_id UUID;
 BEGIN
   IF p_marker_id IS NULL THEN
     RAISE EXCEPTION 'Authentication required';
+  END IF;
+  IF auth.uid() IS NOT NULL AND auth.uid() <> p_marker_id THEN
+    RAISE EXCEPTION 'Forbidden: marker mismatch with authenticated session';
   END IF;
 
   SELECT u.role, p.contribution_tier
@@ -1669,7 +1685,12 @@ BEGIN
 
   INSERT INTO public.helpful_marks (marker_id, target_type, target_id)
   VALUES (p_marker_id, 'answer', p_answer_id)
-  ON CONFLICT DO NOTHING;
+  ON CONFLICT DO NOTHING
+  RETURNING id INTO v_mark_id;
+
+  IF v_mark_id IS NULL THEN
+    RETURN FALSE;
+  END IF;
 
   UPDATE public.answers SET helpful_count = helpful_count + 1 WHERE id = p_answer_id;
   UPDATE public.profiles SET helpful_contributions_count = helpful_contributions_count + 1 WHERE id = v_answer.author_id;
@@ -1879,6 +1900,9 @@ BEGIN
   IF p_user_id IS NULL THEN
     RAISE EXCEPTION 'Authentication required';
   END IF;
+  IF auth.uid() IS NOT NULL AND auth.uid() <> p_user_id THEN
+    RAISE EXCEPTION 'Forbidden: voter mismatch with authenticated session';
+  END IF;
 
   SELECT * INTO v_poll FROM public.polls WHERE id = p_poll_id FOR UPDATE;
   IF v_poll.id IS NULL OR v_poll.is_closed OR (v_poll.closes_at IS NOT NULL AND v_poll.closes_at < NOW()) THEN
@@ -2086,6 +2110,9 @@ DECLARE
 BEGIN
   IF p_reviewer_id IS NULL THEN
     RAISE EXCEPTION 'Authentication required';
+  END IF;
+  IF auth.uid() IS NOT NULL AND auth.uid() <> p_reviewer_id THEN
+    RAISE EXCEPTION 'Forbidden: reviewer mismatch with authenticated session';
   END IF;
 
   SELECT role INTO v_reviewer_role FROM public.users WHERE id = p_reviewer_id;
@@ -2439,6 +2466,11 @@ CREATE POLICY user_push_tokens_manage_own ON public.user_push_tokens
 CREATE POLICY announcements_select_public ON public.announcements FOR SELECT USING (TRUE);
 CREATE POLICY announcements_manage_staff ON public.announcements
   FOR ALL USING (public.is_staff()) WITH CHECK (public.is_staff());
+
+-- Lock down internal SECURITY DEFINER reputation & snapshot mutators so clients cannot invoke them via PostgREST RPC
+REVOKE ALL ON FUNCTION public.apply_reputation_event(UUID, UUID, public.reputation_event_type, INTEGER, TEXT, UUID, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.award_badge_if_missing(UUID, TEXT, UUID, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.refresh_leaderboard_snapshots(TEXT) FROM PUBLIC, anon, authenticated;
 
 
 -- === 0007_storage_buckets.sql ===

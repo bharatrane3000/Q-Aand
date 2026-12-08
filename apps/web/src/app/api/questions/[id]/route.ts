@@ -26,6 +26,26 @@ export async function PATCH(
       );
     }
 
+    const { data: existingQ } = await supabase
+      .from('questions')
+      .select('status')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (existingQ?.status === 'removed') {
+      const { data: actorRow } = await supabase
+        .from('users')
+        .select('role')
+        .eq('id', user.id)
+        .maybeSingle();
+      if (actorRow?.role !== 'admin' && actorRow?.role !== 'moderator') {
+        return NextResponse.json(
+          { error: 'Removed questions can only be restored by staff' },
+          { status: 403 }
+        );
+      }
+    }
+
     const updates: Record<string, unknown> = { ...parsed.data };
     if (parsed.data.status === 'closed') {
       updates.closed_at = new Date().toISOString();
