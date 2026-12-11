@@ -35,14 +35,65 @@ export async function POST(request: NextRequest) {
       notes?: string;
     };
 
-    const { data, error } = await guard.adminClient.rpc('review_expert_application', {
-      p_application_id: applicationId,
-      p_decision: decision,
-      p_notes: notes,
-      p_reviewer_id: guard.actorId,
-    });
+    let resultData: unknown = null;
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (guard.hasServiceRole) {
+      const { data, error } = await guard.adminClient.rpc('review_expert_application', {
+        p_application_id: applicationId,
+        p_decision: decision,
+        p_notes: notes,
+        p_reviewer_id: guard.actorId,
+      });
+      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+      resultData = data;
+    } else {
+      if (decision === 'approved' && guard.role !== 'admin') {
+        return NextResponse.json(
+          { error: 'Administrator privileges required to approve experts in RLS mode' },
+          { status: 403 }
+        );
+      }
+
+      const { data: updatedApp, error: updAppErr } = await guard.adminClient
+        .from('expert_applications')
+        .update({
+          status: decision,
+          reviewer_id: guard.actorId,
+          reviewer_notes: notes,
+          reviewed_at: new Date().toISOString(),
+        })
+        .eq('id', applicationId)
+        .select('user_id, headline')
+        .maybeSingle();
+
+      if (updAppErr || !updatedApp) {
+        return NextResponse.json(
+          { error: updAppErr?.message ?? 'Application not found' },
+          { status: 400 }
+        );
+      }
+
+      if (decision === 'approved') {
+        const { error: profErr } = await guard.adminClient
+          .from('profiles')
+          .update({
+            contribution_tier: 'verified_expert',
+            verified_expert_since: new Date().toISOString(),
+            expert_headline: updatedApp.headline,
+          })
+          .eq('id', updatedApp.user_id);
+        if (profErr) return NextResponse.json({ error: profErr.message }, { status: 400 });
+      }
+
+      await guard.adminClient.from('moderation_logs').insert({
+        actor_id: guard.actorId,
+        action: `expert_application_${decision}`,
+        target_type: 'expert_application',
+        target_id: applicationId,
+        reason: notes || `Marked ${decision}`,
+      });
+      resultData = { ok: true, status: decision };
+    }
 
     const { data: app } = await guard.adminClient
       .from('expert_applications')
@@ -61,7 +112,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    return NextResponse.json({ result: data });
+    return NextResponse.json({ result: resultData });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Failed to review expert application' },

@@ -60,18 +60,39 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const { data: newBal, error } = await adminClient.rpc('apply_coin_event', {
-        p_user_id: parsed.data.user_id,
-        p_actor_id: actorId,
-        p_tx_type: parsed.data.coins_delta > 0 ? 'admin_grant' : 'penalty_deduction',
-        p_coins_delta: parsed.data.coins_delta,
-        p_source_type: 'admin_moderation',
-        p_source_id: actorId,
-        p_reason: parsed.data.reason,
-      });
+      let coinBalance: unknown = null;
 
-      if (error) {
-        return NextResponse.json({ error: error.message }, { status: 400 });
+      if (guard.hasServiceRole) {
+        const { data: newBal, error } = await adminClient.rpc('apply_coin_event', {
+          p_user_id: parsed.data.user_id,
+          p_actor_id: actorId,
+          p_tx_type: parsed.data.coins_delta > 0 ? 'admin_grant' : 'penalty_deduction',
+          p_coins_delta: parsed.data.coins_delta,
+          p_source_type: 'admin_moderation',
+          p_source_id: actorId,
+          p_reason: parsed.data.reason,
+        });
+
+        if (error) {
+          return NextResponse.json({ error: error.message }, { status: 400 });
+        }
+        coinBalance = newBal;
+      } else {
+        const { data: prof, error: profErr } = await adminClient
+          .from('profiles')
+          .select('coin_balance')
+          .eq('id', parsed.data.user_id)
+          .maybeSingle();
+        if (profErr || !prof) {
+          return NextResponse.json({ error: profErr?.message ?? 'Target profile not found' }, { status: 400 });
+        }
+        const nextBal = Math.max(0, (prof.coin_balance ?? 0) + parsed.data.coins_delta);
+        const { error: updErr } = await adminClient
+          .from('profiles')
+          .update({ coin_balance: nextBal })
+          .eq('id', parsed.data.user_id);
+        if (updErr) return NextResponse.json({ error: updErr.message }, { status: 400 });
+        coinBalance = nextBal;
       }
 
       await adminClient.from('moderation_logs').insert({
@@ -82,7 +103,7 @@ export async function POST(request: NextRequest) {
         reason: `${parsed.data.coins_delta} Coins — ${parsed.data.reason}`,
       });
 
-      return NextResponse.json({ ok: true, coin_balance: newBal });
+      return NextResponse.json({ ok: true, coin_balance: coinBalance });
     }
 
     const parsed = adminStoreItemSchema.safeParse(body);

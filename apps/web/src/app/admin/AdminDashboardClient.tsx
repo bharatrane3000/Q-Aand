@@ -253,12 +253,6 @@ export function AdminDashboardClient({ currentRole }: { currentRole: 'admin' | '
         })}
       </div>
 
-      {overview?.runtime?.serviceRoleConfigured === false && (
-        <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-xs text-amber-200">
-          Running in Admin Session RLS mode (<code className="text-amber-100">SUPABASE_SERVICE_ROLE_KEY</code> is not configured on the server). All dashboard views, categories, announcements, and content moderation work; add <code className="text-amber-100">SUPABASE_SERVICE_ROLE_KEY</code> to Vercel Environment Variables for reputation/coin grants, badge awarding, and expert review RPCs.
-        </div>
-      )}
-
       {loading && !overview ? (
         <div className="card-surface p-12 flex items-center justify-center gap-2 text-sm text-[var(--text-muted)]">
           <Loader2 className="w-4 h-4 animate-spin" />

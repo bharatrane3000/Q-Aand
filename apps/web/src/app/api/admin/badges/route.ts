@@ -33,14 +33,38 @@ export async function POST(request: NextRequest) {
         badgeSlug: string;
         reason?: string;
       };
-      const { data, error } = await guard.adminClient.rpc('award_badge_if_missing', {
-        p_user_id: userId,
-        p_badge_slug: badgeSlug,
-        p_awarded_by: guard.actorId,
-        p_reason: reason,
+      if (guard.hasServiceRole) {
+        const { data, error } = await guard.adminClient.rpc('award_badge_if_missing', {
+          p_user_id: userId,
+          p_badge_slug: badgeSlug,
+          p_awarded_by: guard.actorId,
+          p_reason: reason,
+        });
+        if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+        return NextResponse.json({ awarded: Boolean(data) });
+      }
+
+      const { data: badgeRow, error: badgeErr } = await guard.adminClient
+        .from('badges')
+        .select('id')
+        .eq('slug', badgeSlug)
+        .eq('is_active', true)
+        .maybeSingle();
+      if (badgeErr || !badgeRow) {
+        return NextResponse.json({ error: badgeErr?.message ?? 'Badge not found' }, { status: 400 });
+      }
+
+      const { error: insErr } = await guard.adminClient.from('user_badges').insert({
+        user_id: userId,
+        badge_id: badgeRow.id,
+        awarded_by: guard.actorId,
+        award_reason: reason,
       });
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-      return NextResponse.json({ awarded: Boolean(data) });
+      if (insErr) {
+        if (insErr.code === '23505') return NextResponse.json({ awarded: false });
+        return NextResponse.json({ error: insErr.message }, { status: 400 });
+      }
+      return NextResponse.json({ awarded: true });
     }
 
     const { slug, name, description, tier = 'special', color = '#f59e0b', icon = 'Award' } = body as {

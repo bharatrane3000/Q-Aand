@@ -90,18 +90,39 @@ export async function PATCH(request: NextRequest) {
       }
 
       const { user_id, event_type, points_delta, reason } = parsed.data;
-      const { data, error } = await adminClient.rpc('apply_reputation_event', {
-        p_user_id: user_id,
-        p_actor_id: actorId,
-        p_event_type: event_type,
-        p_points_delta: points_delta,
-        p_source_type: 'admin_moderation',
-        p_source_id: actorId,
-        p_dedupe_key: null,
-        p_reason: reason,
-      });
+      let newPoints: unknown = null;
 
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+      if (guard.hasServiceRole) {
+        const { data, error } = await adminClient.rpc('apply_reputation_event', {
+          p_user_id: user_id,
+          p_actor_id: actorId,
+          p_event_type: event_type,
+          p_points_delta: points_delta,
+          p_source_type: 'admin_moderation',
+          p_source_id: actorId,
+          p_dedupe_key: null,
+          p_reason: reason,
+        });
+        if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+        newPoints = data;
+      } else {
+        const { data: prof, error: profErr } = await adminClient
+          .from('profiles')
+          .select('reputation_points, coin_balance')
+          .eq('id', user_id)
+          .maybeSingle();
+        if (profErr || !prof) {
+          return NextResponse.json({ error: profErr?.message ?? 'Target profile not found' }, { status: 400 });
+        }
+        const nextRep = Math.max(0, (prof.reputation_points ?? 0) + points_delta);
+        const nextCoins = Math.max(0, (prof.coin_balance ?? 0) + points_delta);
+        const { error: updErr } = await adminClient
+          .from('profiles')
+          .update({ reputation_points: nextRep, coin_balance: nextCoins })
+          .eq('id', user_id);
+        if (updErr) return NextResponse.json({ error: updErr.message }, { status: 400 });
+        newPoints = nextRep;
+      }
 
       await adminClient.from('moderation_logs').insert({
         actor_id: actorId,
@@ -112,7 +133,7 @@ export async function PATCH(request: NextRequest) {
         metadata: { points_delta },
       });
 
-      return NextResponse.json({ ok: true, newPoints: data });
+      return NextResponse.json({ ok: true, newPoints });
     }
 
     return NextResponse.json({ error: 'Unknown user management action' }, { status: 400 });
