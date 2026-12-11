@@ -81,16 +81,39 @@ export function AdminDashboardClient({ currentRole }: { currentRole: 'admin' | '
   const loadAll = useCallback(async () => {
     setErrorMsg('');
     try {
-      const [ov, us, mod, exp, bdg, stg, cats, stData] = await Promise.all([
-        fetch('/api/admin/overview').then((r) => r.json()),
-        fetch('/api/admin/users').then((r) => r.json()),
-        fetch('/api/admin/moderation').then((r) => r.json()),
-        fetch('/api/admin/experts').then((r) => r.json()),
-        fetch('/api/admin/badges').then((r) => r.json()),
-        fetch('/api/admin/settings').then((r) => r.json()),
-        fetch('/api/admin/categories').then((r) => r.json()),
-        fetch('/api/admin/store').then((r) => r.json()),
+      const fetchJson = async (url: string) => {
+        const res = await fetch(url);
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, status: res.status, data };
+      };
+
+      const [ovR, usR, modR, expR, bdgR, stgR, catsR, stDataR] = await Promise.all([
+        fetchJson('/api/admin/overview'),
+        fetchJson('/api/admin/users'),
+        fetchJson('/api/admin/moderation'),
+        fetchJson('/api/admin/experts'),
+        fetchJson('/api/admin/badges'),
+        fetchJson('/api/admin/settings'),
+        fetchJson('/api/admin/categories'),
+        fetchJson('/api/admin/store'),
       ]);
+
+      const firstErr = [ovR, usR, modR, expR, bdgR, stgR, catsR, stDataR].find(
+        (r) => !r.ok || r.data?.error
+      );
+      if (firstErr) {
+        setErrorMsg(String(firstErr.data?.error ?? `Admin API error (${firstErr.status})`));
+      }
+
+      const ov = ovR.data;
+      const us = usR.data;
+      const mod = modR.data;
+      const exp = expR.data;
+      const bdg = bdgR.data;
+      const stg = stgR.data;
+      const cats = catsR.data;
+      const stData = stDataR.data;
+
       if (ov.analytics) setOverview(ov);
       if (us.users) setUsers(us.users);
       if (mod.reports) setReports(mod.reports);
@@ -230,6 +253,12 @@ export function AdminDashboardClient({ currentRole }: { currentRole: 'admin' | '
         })}
       </div>
 
+      {overview?.runtime?.serviceRoleConfigured === false && (
+        <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-xs text-amber-200">
+          Running in Admin Session RLS mode (<code className="text-amber-100">SUPABASE_SERVICE_ROLE_KEY</code> is not configured on the server). All dashboard views, categories, announcements, and content moderation work; add <code className="text-amber-100">SUPABASE_SERVICE_ROLE_KEY</code> to Vercel Environment Variables for reputation/coin grants, badge awarding, and expert review RPCs.
+        </div>
+      )}
+
       {loading && !overview ? (
         <div className="card-surface p-12 flex items-center justify-center gap-2 text-sm text-[var(--text-muted)]">
           <Loader2 className="w-4 h-4 animate-spin" />
@@ -237,14 +266,26 @@ export function AdminDashboardClient({ currentRole }: { currentRole: 'admin' | '
         </div>
       ) : (
         <>
-          {tab === 'overview' && overview && (
-            <AdminOverviewTab
-              overview={overview}
-              refreshingSnapshots={refreshingSnapshots}
-              onRefreshSnapshots={handleRefreshSnapshots}
-              onNavigateTab={setTab}
-            />
-          )}
+          {tab === 'overview' &&
+            (overview ? (
+              <AdminOverviewTab
+                overview={overview}
+                refreshingSnapshots={refreshingSnapshots}
+                onRefreshSnapshots={handleRefreshSnapshots}
+                onNavigateTab={setTab}
+              />
+            ) : (
+              <div className="card-surface p-8 text-center text-sm text-[var(--text-muted)] space-y-3">
+                <p>Unable to load analytics overview right now.</p>
+                <button
+                  type="button"
+                  onClick={() => void loadAll()}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition"
+                >
+                  Retry Loading Dashboard
+                </button>
+              </div>
+            ))}
 
           {tab === 'users' && (
             <AdminUsersTab

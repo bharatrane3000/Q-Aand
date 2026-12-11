@@ -53,6 +53,15 @@ export async function createServerSupabaseClient() {
   });
 }
 
+export function hasServiceRoleKeyConfigured(): boolean {
+  if (isLocalBackendMode(process.env.NEXT_PUBLIC_BACKEND_MODE)) {
+    return true;
+  }
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  return Boolean(url && serviceKey && !serviceKey.includes('your-supabase'));
+}
+
 export function createAdminClient() {
   if (isLocalBackendMode(process.env.NEXT_PUBLIC_BACKEND_MODE)) {
     return createServerLocalClient({ userId: null, isAdmin: true });

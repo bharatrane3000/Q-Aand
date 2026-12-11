@@ -44,3 +44,4 @@ supabase/.temp
 # Local-PC database, uploaded media, and tunnel binary
 data/
 tools/
+supabase/import_predeploy_local_data.sql

@@ -72,6 +72,7 @@ export interface OverviewData {
   }>;
   runtime?: {
     backendMode: 'local' | 'supabase';
+    serviceRoleConfigured?: boolean;
   };
 }
 

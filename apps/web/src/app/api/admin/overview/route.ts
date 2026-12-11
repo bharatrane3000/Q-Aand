@@ -101,6 +101,7 @@ export async function GET() {
       topContributors: topUsersRes.data ?? [],
       runtime: {
         backendMode: isLocalBackendMode(process.env.NEXT_PUBLIC_BACKEND_MODE) ? 'local' : 'supabase',
+        serviceRoleConfigured: guard.hasServiceRole,
       },
     });
   } catch (err) {
