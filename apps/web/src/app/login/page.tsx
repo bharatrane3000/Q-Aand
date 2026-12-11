@@ -1,33 +1,56 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Chrome, Loader2, LogIn } from 'lucide-react';
+import { Chrome, Eye, EyeOff, Loader2, LogIn, MailCheck } from 'lucide-react';
 import { loginSchema } from '@globalqa/shared';
 import { createWebBrowserClient, isWebSupabaseConfigured } from '@/lib/supabase/client';
 
-export default function LoginPage() {
+function formatAuthError(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes('unsupported provider')) {
+    return 'Google sign-in is not enabled in Supabase yet. Please sign in with Email & Password.';
+  }
+  if (lower.includes('rate limit')) {
+    return 'Too many email requests in the last hour. Please wait a few minutes and try again.';
+  }
+  return message;
+}
+
+function LoginFormContent() {
   const params = useSearchParams();
-  const nextPath = params.get('next') || '/feed';
+  const rawNext = params.get('next') || '/feed';
+  const nextPath = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/feed';
   const callbackError = params.get('error');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendMsg, setResendMsg] = useState('');
   const [error, setError] = useState(
-    callbackError ? 'Authentication link expired or invalid. Please try again.' : ''
+    callbackError
+      ? callbackError === 'auth_callback_failed'
+        ? 'Authentication link expired or invalid. Please try again.'
+        : callbackError
+      : ''
   );
+
+  const needsVerification = error.toLowerCase().includes('not confirmed');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setResendMsg('');
     if (!isWebSupabaseConfigured()) {
       setError('Supabase environment variables are not configured.');
       return;
     }
 
-    const parsed = loginSchema.safeParse({ email, password });
+    const cleanEmail = email.trim().toLowerCase();
+    const parsed = loginSchema.safeParse({ email: cleanEmail, password });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Invalid credentials');
       return;
@@ -41,7 +64,7 @@ export default function LoginPage() {
         password: parsed.data.password,
       });
       if (signInErr) {
-        setError(signInErr.message);
+        setError(formatAuthError(signInErr.message));
         return;
       }
       window.location.href = nextPath;
@@ -49,6 +72,36 @@ export default function LoginPage() {
       setError('Unexpected error signing in');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
+      setError('Enter your email address above first.');
+      return;
+    }
+    setResending(true);
+    setResendMsg('');
+    try {
+      const supabase = createWebBrowserClient();
+      const { error: resendErr } = await supabase.auth.resend({
+        type: 'signup',
+        email: cleanEmail,
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
+        },
+      });
+      if (resendErr) {
+        setError(formatAuthError(resendErr.message));
+        return;
+      }
+      setError('');
+      setResendMsg('Verification email sent! Check your Inbox and Spam folder.');
+    } catch {
+      setError('Failed to resend verification email.');
+    } finally {
+      setResending(false);
     }
   };
 
@@ -65,7 +118,7 @@ export default function LoginPage() {
       },
     });
     if (oauthErr) {
-      setError(oauthErr.message);
+      setError(formatAuthError(oauthErr.message));
     }
   };
 
@@ -114,19 +167,46 @@ export default function LoginPage() {
                 Forgot password?
               </Link>
             </div>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="input-surface w-full px-3.5 py-2.5 text-sm"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="input-surface w-full px-3.5 py-2.5 pr-10 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
 
+          {resendMsg && (
+            <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-xs text-emerald-300">
+              {resendMsg}
+            </div>
+          )}
+
           {error && (
-            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-300">
-              {error}
+            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-300 space-y-2">
+              <p>{error}</p>
+              {needsVerification && (
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={resending}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-100 font-semibold transition disabled:opacity-50"
+                >
+                  {resending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MailCheck className="w-3.5 h-3.5" />}
+                  <span>Resend verification email</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -148,5 +228,19 @@ export default function LoginPage() {
         </p>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-md mx-auto px-4 py-16 text-center text-sm text-[var(--text-muted)]">
+          Loading sign in...
+        </div>
+      }
+    >
+      <LoginFormContent />
+    </Suspense>
   );
 }

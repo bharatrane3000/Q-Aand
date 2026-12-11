@@ -2,9 +2,20 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, Chrome, Loader2, UserPlus } from 'lucide-react';
+import { CheckCircle2, Chrome, Eye, EyeOff, Loader2, UserPlus } from 'lucide-react';
 import { registerSchema, SUPPORTED_LANGUAGES } from '@globalqa/shared';
 import { createWebBrowserClient, isWebSupabaseConfigured } from '@/lib/supabase/client';
+
+function formatRegisterError(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes('unsupported provider')) {
+    return 'Google sign-up is not enabled in Supabase yet. Please register with Email & Password below.';
+  }
+  if (lower.includes('rate limit')) {
+    return 'Email verification limit reached for this hour. Please wait a few minutes and try again.';
+  }
+  return message;
+}
 
 export default function RegisterPage() {
   const [form, setForm] = useState({
@@ -15,6 +26,7 @@ export default function RegisterPage() {
     country: '',
     preferredLanguage: 'en',
   });
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -29,7 +41,15 @@ export default function RegisterPage() {
       return;
     }
 
-    const parsed = registerSchema.safeParse(form);
+    const normalizedForm = {
+      ...form,
+      email: form.email.trim().toLowerCase(),
+      username: form.username.trim().toLowerCase(),
+      displayName: form.displayName.trim(),
+      country: form.country.trim(),
+    };
+
+    const parsed = registerSchema.safeParse(normalizedForm);
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Invalid registration form');
       return;
@@ -64,7 +84,7 @@ export default function RegisterPage() {
       });
 
       if (signUpErr) {
-        setError(signUpErr.message);
+        setError(formatRegisterError(signUpErr.message));
         return;
       }
 
@@ -95,7 +115,7 @@ export default function RegisterPage() {
       },
     });
     if (oauthErr) {
-      setError(oauthErr.message);
+      setError(formatRegisterError(oauthErr.message));
     }
   };
 
@@ -170,14 +190,24 @@ export default function RegisterPage() {
               <label className="text-xs font-medium text-[var(--text-secondary)]">
                 Password (min 8 chars, upper + lower + number)
               </label>
-              <input
-                type="password"
-                required
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                placeholder="••••••••"
-                className="input-surface w-full px-3.5 py-2.5 text-sm"
-              />
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  placeholder="••••••••"
+                  className="input-surface w-full px-3.5 py-2.5 pr-10 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

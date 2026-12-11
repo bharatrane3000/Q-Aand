@@ -20,7 +20,8 @@ export default function ForgotPasswordPage() {
       return;
     }
 
-    const parsed = forgotPasswordSchema.safeParse({ email });
+    const cleanEmail = email.trim().toLowerCase();
+    const parsed = forgotPasswordSchema.safeParse({ email: cleanEmail });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Invalid email');
       return;
@@ -40,6 +41,8 @@ export default function ForgotPasswordPage() {
         return;
       }
       setSent(true);
+    } catch {
+      setError('Unexpected error sending reset link');
     } finally {
       setLoading(false);
     }
