@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   Bookmark,
   CheckCircle2,
+  Coins,
   Eye,
   Lock,
   MessageSquare,
@@ -127,6 +128,20 @@ export function QuestionCard({
                 AI-Assisted Draft
               </span>
             )}
+            {(question.bounty_coins ?? 0) > 0 && (
+              <span
+                className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                  question.bounty_awarded_to
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                    : 'bg-amber-500/15 text-amber-300 border-amber-400/45'
+                }`}
+              >
+                <Coins className="w-3 h-3" />
+                {question.bounty_awarded_to
+                  ? `${question.bounty_coins} Coins Awarded`
+                  : `+${question.bounty_coins} Bounty`}
+              </span>
+            )}
           </div>
 
           <Link href={`/questions/${question.id}`} className="block group">
@@ -167,6 +182,11 @@ export function QuestionCard({
                     {question.author.display_name}
                   </span>
                   <RankBadge rank={question.author.rank_level} compact />
+                  {question.author.equipped_title && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/35 text-amber-300 text-[10px] font-bold">
+                      {question.author.equipped_title}
+                    </span>
+                  )}
                   {question.author.contribution_tier === 'verified_expert' && (
                     <ContributionTierBadge tier="verified_expert" />
                   )}

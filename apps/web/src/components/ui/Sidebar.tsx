@@ -8,6 +8,7 @@ import {
   BadgeCheck,
   Bell,
   Bookmark,
+  Coins,
   Compass,
   HelpCircle,
   Home,
@@ -16,6 +17,7 @@ import {
   PlusCircle,
   Settings,
   ShieldAlert,
+  ShoppingBag,
   User,
 } from 'lucide-react';
 import { useApp } from '@/components/providers/AppProvider';
@@ -30,6 +32,7 @@ export function Sidebar() {
     { href: '/categories', label: t('nav.categories'), icon: LayoutGrid },
     { href: '/experts', label: t('nav.experts'), icon: BadgeCheck },
     { href: '/leaderboard', label: t('nav.leaderboard'), icon: Award },
+    { href: '/store', label: t('nav.store'), icon: ShoppingBag },
     { href: '/saved', label: t('nav.saved'), icon: Bookmark },
     { href: '/messages', label: t('nav.messages'), icon: MessageCircle },
     { href: '/notifications', label: t('nav.notifications'), icon: Bell },
@@ -73,13 +76,22 @@ export function Sidebar() {
       )}
 
       {profile && (
-        <div className="mt-4 card-surface p-3.5 space-y-2">
+        <div className="mt-4 card-surface p-3.5 space-y-2.5">
           <div className="text-xs text-[var(--text-muted)]">Your Progress</div>
           <div className="text-lg font-bold text-indigo-400">
             {profile.reputation_points.toLocaleString()} pts
           </div>
           <div className="text-xs font-medium text-[var(--text-secondary)]">
             {profile.rank_level}
+          </div>
+          <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between">
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-300">
+              <Coins className="w-3.5 h-3.5 text-amber-400" />
+              {(profile.coin_balance ?? 0).toLocaleString()} Coins
+            </span>
+            <Link href="/store" className="text-[11px] font-semibold text-amber-400 hover:underline">
+              Spend →
+            </Link>
           </div>
           <Link
             href={`/profile/${profile.username}`}

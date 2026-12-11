@@ -40,3 +40,7 @@ supabase/.temp
 *.p8
 *.p12
 *.mobileprovision
+
+# Local-PC database, uploaded media, and tunnel binary
+data/
+tools/

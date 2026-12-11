@@ -4,24 +4,23 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  FileText,
+  Coins,
   Lightbulb,
   Loader2,
-  Paperclip,
   Plus,
   Send,
-  Trash2,
   X,
 } from 'lucide-react';
 import {
   SUPPORTED_LANGUAGES,
-  validateUploadFile,
   type AttachmentMeta,
   type Category,
 } from '@globalqa/shared';
 import { AppShell } from '@/components/ui/AppShell';
 import { AiAssistPanel } from '@/components/ui/AiAssistPanel';
+import { AttachmentList, AttachmentPickerBar } from '@/components/ui/AttachmentList';
 import { createWebBrowserClient, isWebSupabaseConfigured } from '@/lib/supabase/client';
+import { uploadAttachmentFiles, uploadFolderAsZip } from '@/lib/upload-attachments';
 import { useApp } from '@/components/providers/AppProvider';
 
 interface SimilarSuggestion {
@@ -33,7 +32,7 @@ interface SimilarSuggestion {
 
 export default function AskQuestionPage() {
   const router = useRouter();
-  const { user, profile } = useApp();
+  const { user, profile, refreshUser } = useApp();
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [title, setTitle] = useState('');
@@ -45,6 +44,7 @@ export default function AskQuestionPage() {
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([]);
   const [similar, setSimilar] = useState<SimilarSuggestion[]>([]);
   const [isAiAssisted, setIsAiAssisted] = useState(false);
+  const [bountyCoins, setBountyCoins] = useState<number>(0);
 
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -93,48 +93,33 @@ export default function AskQuestionPage() {
     setTagInput('');
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !user) return;
+  const handleFilesUpload = async (files: File[], isFolder = false) => {
+    if (!user || files.length === 0) return;
     setError('');
-
-    const check = validateUploadFile(file, 'attachment');
-    if (!check.valid) {
-      setError(check.error);
-      return;
-    }
-
     setUploading(true);
     try {
-      const supabase = createWebBrowserClient();
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const path = `${user.id}/${Date.now()}-${safeName}`;
-      const { error: upErr } = await supabase.storage
-        .from('question-attachments')
-        .upload(path, file, { contentType: file.type, upsert: false });
-
-      if (upErr) {
-        setError(upErr.message);
-        return;
+      const remainingSlots = 10 - attachments.length;
+      const result = isFolder
+        ? await uploadFolderAsZip({
+            files,
+            bucket: 'question-attachments',
+            userId: user.id,
+            remainingSlots,
+          })
+        : await uploadAttachmentFiles({
+            files,
+            bucket: 'question-attachments',
+            userId: user.id,
+            remainingSlots,
+          });
+      if (result.uploaded.length > 0) {
+        setAttachments((prev) => [...prev, ...result.uploaded]);
       }
-
-      const { data: pub } = supabase.storage
-        .from('question-attachments')
-        .getPublicUrl(path);
-
-      setAttachments((prev) => [
-        ...prev,
-        {
-          name: file.name,
-          url: pub.publicUrl,
-          path,
-          mimeType: file.type,
-          size: file.size,
-        },
-      ]);
+      if (result.error) setError(result.error);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to upload attachment');
     } finally {
       setUploading(false);
-      e.target.value = '';
     }
   };
 
@@ -159,6 +144,7 @@ export default function AskQuestionPage() {
           attachments,
           language_code: languageCode,
           is_ai_assisted: isAiAssisted,
+          bounty_coins: bountyCoins,
         }),
       });
       const data = await res.json();
@@ -166,6 +152,7 @@ export default function AskQuestionPage() {
         setError(data.error || 'Could not publish question');
         return;
       }
+      await refreshUser();
       router.push(`/questions/${data.question.id}`);
     } catch {
       setError('Network error submitting question');
@@ -359,49 +346,54 @@ export default function AskQuestionPage() {
           {/* Attachments */}
           <div className="space-y-2">
             <label className="text-xs font-semibold text-[var(--text-secondary)]">
-              Images &amp; Supported Documents (PNG, JPG, WEBP, PDF, TXT, MD — max 5MB)
+              Files, Documents, APK, Software &amp; Folders
             </label>
-            <div className="flex items-center gap-3">
-              <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-indigo-500/40 text-xs font-semibold cursor-pointer">
-                {uploading ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Paperclip className="w-4 h-4" />
-                )}
-                <span>{uploading ? 'Uploading...' : 'Attach File'}</span>
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,application/pdf,text/plain,text/markdown"
-                  onChange={handleFileUpload}
-                  disabled={uploading || attachments.length >= 5}
-                  className="hidden"
-                />
+            <AttachmentPickerBar
+              uploading={uploading}
+              count={attachments.length}
+              onSelectFiles={(files) => void handleFilesUpload(files, false)}
+              onSelectFolder={(files) => void handleFilesUpload(files, true)}
+            />
+            <AttachmentList
+              attachments={attachments}
+              onRemove={(path) => setAttachments((prev) => prev.filter((a) => a.path !== path))}
+            />
+          </div>
+
+          {/* Optional Helper Coin Bounty */}
+          <div className="elevated-surface p-4 space-y-2 border border-amber-500/25">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300">
+                <Coins className="w-4 h-4 text-amber-400" />
+                <span>Optional Question Bounty (Rewards the Best Answer)</span>
               </label>
+              <span className="text-[11px] text-[var(--text-muted)]">
+                Your Balance:{' '}
+                <strong className="text-amber-300">
+                  {(profile?.coin_balance ?? 0).toLocaleString()} Coins
+                </strong>
+              </span>
             </div>
-            {attachments.length > 0 && (
-              <div className="space-y-1.5">
-                {attachments.map((att) => (
-                  <div
-                    key={att.path}
-                    className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/5 text-xs"
+            <div className="flex flex-wrap gap-2">
+              {[0, 25, 50, 100, 250].map((amt) => {
+                const disabled = amt > 0 && (profile?.coin_balance ?? 0) < amt;
+                return (
+                  <button
+                    key={amt}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => setBountyCoins(amt)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                      bountyCoins === amt
+                        ? 'bg-amber-500/20 text-amber-200 border-amber-400/60'
+                        : 'bg-white/5 border-[var(--border-subtle)] text-[var(--text-secondary)] disabled:opacity-40'
+                    }`}
                   >
-                    <span className="flex items-center gap-2 truncate">
-                      <FileText className="w-3.5 h-3.5 text-indigo-400" />
-                      {att.name}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setAttachments((prev) => prev.filter((a) => a.path !== att.path))
-                      }
-                      className="text-rose-400 hover:text-rose-300"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
+                    {amt === 0 ? 'No Bounty' : `+${amt} Coins`}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {error && (

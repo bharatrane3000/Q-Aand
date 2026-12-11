@@ -1,9 +1,19 @@
 import { cookies } from 'next/headers';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
-import { createServiceRoleClient, isSupabaseConfigured } from '@globalqa/supabase';
+import {
+  createServiceRoleClient,
+  isLocalBackendMode,
+  isSupabaseConfigured,
+} from '@globalqa/supabase';
 import type { DbUser, Profile } from '@globalqa/shared';
+import { extractTokenFromRequest } from '@/lib/local-backend/request-actor';
+import { createServerLocalClient } from '@/lib/local-backend/server-transport';
+import { verifySessionToken } from '@/lib/local-backend/token';
 
 export function isServerSupabaseConfigured(): boolean {
+  if (isLocalBackendMode(process.env.NEXT_PUBLIC_BACKEND_MODE)) {
+    return true;
+  }
   return isSupabaseConfigured(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -11,6 +21,16 @@ export function isServerSupabaseConfigured(): boolean {
 }
 
 export async function createServerSupabaseClient() {
+  if (isLocalBackendMode(process.env.NEXT_PUBLIC_BACKEND_MODE)) {
+    const token = await extractTokenFromRequest();
+    const claims = await verifySessionToken(token);
+    return createServerLocalClient({
+      userId: claims?.sub ?? null,
+      token: claims ? token : null,
+      isAdmin: false,
+    });
+  }
+
   const cookieStore = await cookies();
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? 'https://placeholder.supabase.co';
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? 'placeholder-anon-key';
@@ -34,6 +54,10 @@ export async function createServerSupabaseClient() {
 }
 
 export function createAdminClient() {
+  if (isLocalBackendMode(process.env.NEXT_PUBLIC_BACKEND_MODE)) {
+    return createServerLocalClient({ userId: null, isAdmin: true });
+  }
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceKey || serviceKey.includes('your-supabase')) {
@@ -70,13 +94,14 @@ export async function getServerUserContext(): Promise<{
 
     // Secure server-only admin bootstrap: promotes verified email matching ADMIN_BOOTSTRAP_EMAIL
     const bootstrapEmail = process.env.ADMIN_BOOTSTRAP_EMAIL?.trim().toLowerCase();
-    const hasServiceKey =
-      Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY) &&
-      !process.env.SUPABASE_SERVICE_ROLE_KEY!.includes('your-supabase');
+    const canBootstrap =
+      isLocalBackendMode(process.env.NEXT_PUBLIC_BACKEND_MODE) ||
+      (Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY) &&
+        !process.env.SUPABASE_SERVICE_ROLE_KEY!.includes('your-supabase'));
 
     if (
       bootstrapEmail &&
-      hasServiceKey &&
+      canBootstrap &&
       authUser.email &&
       authUser.email.toLowerCase() === bootstrapEmail &&
       authUser.email_confirmed_at &&

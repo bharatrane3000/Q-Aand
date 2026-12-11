@@ -66,3 +66,41 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const guard = await requireStaff(true);
+    if (!guard.ok) return guard.response;
+
+    const { id, is_active, name, description, color, tier } = (await request.json()) as {
+      id: string;
+      is_active?: boolean;
+      name?: string;
+      description?: string;
+      color?: string;
+      tier?: string;
+    };
+
+    const patch: Record<string, unknown> = {};
+    if (typeof is_active === 'boolean') patch.is_active = is_active;
+    if (typeof name === 'string' && name.trim()) patch.name = name.trim();
+    if (typeof description === 'string' && description.trim()) patch.description = description.trim();
+    if (typeof color === 'string' && color.trim()) patch.color = color.trim();
+    if (typeof tier === 'string' && tier.trim()) patch.tier = tier.trim();
+
+    const { data, error } = await guard.adminClient
+      .from('badges')
+      .update(patch)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ badge: data });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Failed to update badge' },
+      { status: 500 }
+    );
+  }
+}

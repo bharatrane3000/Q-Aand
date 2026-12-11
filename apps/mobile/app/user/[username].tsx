@@ -6,6 +6,7 @@ import type { Profile } from '@globalqa/shared';
 import { isMobileSupabaseConfigured, supabase } from '../../src/lib/supabase';
 import { useMobileAuth } from '../../src/context/MobileAuthContext';
 import { MobileRankBadge, MobileTierBadge } from '../../src/components/RankBadge';
+import { MobileRankIdCard } from '../../src/components/MobileRankIdCard';
 
 export default function MobileUserProfileScreen() {
   const { username } = useLocalSearchParams<{ username: string }>();
@@ -94,6 +95,22 @@ export default function MobileUserProfileScreen() {
         <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
           <MobileRankBadge rank={profile.rank_level} />
           <MobileTierBadge tier={profile.contribution_tier} />
+          {profile.equipped_title ? (
+            <View
+              style={{
+                borderColor: 'rgba(251,191,36,0.45)',
+                backgroundColor: 'rgba(251,191,36,0.14)',
+                borderWidth: 1,
+                borderRadius: 999,
+                paddingHorizontal: 8,
+                paddingVertical: 2,
+              }}
+            >
+              <Text style={{ color: theme.amber, fontSize: 11, fontWeight: '700' }}>
+                ★ {profile.equipped_title}
+              </Text>
+            </View>
+          ) : null}
         </View>
         {profile.bio ? <Text style={{ color: theme.textSecondary }}>{profile.bio}</Text> : null}
         <Text style={{ color: theme.emerald, fontWeight: '700' }}>
@@ -133,6 +150,8 @@ export default function MobileUserProfileScreen() {
           </View>
         )}
       </View>
+
+      <MobileRankIdCard profile={profile} theme={theme} />
     </ScrollView>
   );
 }

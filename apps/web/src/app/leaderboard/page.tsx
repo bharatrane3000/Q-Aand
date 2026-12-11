@@ -1,8 +1,10 @@
 import React from 'react';
 import Link from 'next/link';
-import { Award, Globe, ShieldCheck, Trophy } from 'lucide-react';
+import { Award, Globe, ShieldCheck, Sparkles, Trophy } from 'lucide-react';
 import {
   INITIAL_CATEGORIES,
+  isRankCardUnlocked,
+  leaderboardEntryToRankCardData,
   type Category,
   type LeaderboardEntry,
   type LeaderboardPeriod,
@@ -13,6 +15,7 @@ import { createServerSupabaseClient, isServerSupabaseConfigured } from '@/lib/su
 import { AppShell } from '@/components/ui/AppShell';
 import { Avatar } from '@/components/ui/Avatar';
 import { ContributionTierBadge, RankBadge } from '@/components/ui/RankBadge';
+import { UserRankIdCard } from '@/components/ui/UserRankIdCard';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +59,12 @@ export default async function LeaderboardPage({
     }
   }
 
+  const showcaseCards = entries
+    .filter(
+      (row) => isRankCardUnlocked(row.rank_level) || isRankCardUnlocked(row.lifetime_reputation)
+    )
+    .slice(0, 5);
+
   return (
     <AppShell>
       <div className="space-y-6">
@@ -70,6 +79,41 @@ export default async function LeaderboardPage({
             </p>
           </div>
         </div>
+
+        {/* Collectible Rank Shield ID Card Arena (Silver+ Leaders) */}
+        {showcaseCards.length > 0 && (
+          <section className="card-surface overflow-hidden relative p-6 border-indigo-500/30 bg-gradient-to-b from-[#0b1022] via-[#09121e] to-[#060911]">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.18em] text-amber-300">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Top Ranked Shield Roster (Silver+)</span>
+                </div>
+                <h2 className="text-lg font-bold text-white mt-0.5">
+                  Collectible Contributor ID Cards
+                </h2>
+              </div>
+              <span className="text-xs text-[var(--text-muted)]">
+                Unlocked at Silver Helper (500+ reputation)
+              </span>
+            </div>
+
+            <div className="flex flex-wrap justify-center gap-5 py-2">
+              {showcaseCards.map((entry) => (
+                <Link
+                  key={entry.user_id}
+                  href={`/profile/${entry.username}#rank-id-card`}
+                  className="group transition-transform hover:-translate-y-1.5"
+                >
+                  <UserRankIdCard
+                    card={leaderboardEntryToRankCardData(entry)}
+                    variant="showcase"
+                  />
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Period & Scope Controls */}
         <div className="card-surface p-4 space-y-4">
@@ -214,9 +258,18 @@ export default async function LeaderboardPage({
                       </Link>
                     </td>
                     <td className="py-3 px-4">
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <RankBadge rank={row.rank_level} compact />
                         <ContributionTierBadge tier={row.contribution_tier} />
+                        {(isRankCardUnlocked(row.rank_level) ||
+                          isRankCardUnlocked(row.lifetime_reputation)) && (
+                          <Link
+                            href={`/profile/${row.username}#rank-id-card`}
+                            className="px-2 py-0.5 rounded-full border border-amber-400/40 bg-amber-500/10 text-amber-300 text-[10px] font-bold hover:bg-amber-500/20"
+                          >
+                            ID Card
+                          </Link>
+                        )}
                       </div>
                     </td>
                     <td className="py-3 px-4 text-right font-bold text-emerald-400">

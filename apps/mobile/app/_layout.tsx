@@ -32,6 +32,7 @@ function RootNavigator() {
         <Stack.Screen name="question/[id]" options={{ title: 'Question Details' }} />
         <Stack.Screen name="user/[username]" options={{ title: 'Contributor Profile' }} />
         <Stack.Screen name="leaderboard" options={{ title: 'Global Leaderboard' }} />
+        <Stack.Screen name="store" options={{ title: 'Reward Store & Coins' }} />
         <Stack.Screen name="messages" options={{ title: 'Private Messages' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       </Stack>

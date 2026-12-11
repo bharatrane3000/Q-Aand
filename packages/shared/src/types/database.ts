@@ -100,6 +100,10 @@ export interface Profile {
   contribution_tier: ContributionTier;
   verified_expert_since: string | null;
   expert_headline: string;
+  coin_balance?: number;
+  equipped_card_skin?: string | null;
+  equipped_title?: string;
+  profile_banner_theme?: string;
   questions_count: number;
   answers_count: number;
   best_answers_count: number;
@@ -157,6 +161,10 @@ export interface Question {
   closed_by: string | null;
   closed_at: string | null;
   solved_at: string | null;
+  bounty_coins?: number;
+  bounty_expires_at?: string | null;
+  bounty_awarded_answer_id?: string | null;
+  bounty_awarded_to?: string | null;
   created_at: string;
   updated_at: string;
   // Optional joined fields
@@ -353,4 +361,82 @@ export interface Announcement {
   is_active: boolean;
   expires_at: string | null;
   created_at: string;
+}
+
+export type StoreItemCategory =
+  | 'card_skin'
+  | 'profile_title'
+  | 'banner_theme'
+  | 'certificate'
+  | 'coupon'
+  | 'merch'
+  | 'voucher';
+
+export interface StoreItem {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  category: StoreItemCategory;
+  price_coins: number;
+  min_rank: RankLevel;
+  requires_approval: boolean;
+  stock_remaining: number | null;
+  icon: string;
+  metadata: Record<string, unknown>;
+  is_active: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export type CoinTransactionType =
+  | 'earned_reputation'
+  | 'upvote_revoked'
+  | 'penalty_deduction'
+  | 'spend_store'
+  | 'bounty_lock'
+  | 'bounty_reward'
+  | 'bounty_refund'
+  | 'admin_grant';
+
+export interface CoinTransaction {
+  id: string;
+  user_id: string;
+  actor_id: string | null;
+  tx_type: CoinTransactionType;
+  coins_delta: number;
+  balance_after: number;
+  source_type: string;
+  source_id: string | null;
+  reason: string;
+  created_at: string;
+}
+
+export interface UserInventoryItem {
+  id: string;
+  user_id: string;
+  item_id: string;
+  purchased_coins: number;
+  purchased_at: string;
+  item?: StoreItem;
+}
+
+export type StoreRedemptionStatus = 'pending' | 'approved' | 'fulfilled' | 'rejected';
+
+export interface StoreRedemption {
+  id: string;
+  user_id: string;
+  item_id: string;
+  coins_spent: number;
+  status: StoreRedemptionStatus;
+  delivery_details: Record<string, unknown>;
+  reward_code: string | null;
+  reviewer_id: string | null;
+  reviewer_notes: string;
+  reviewed_at: string | null;
+  created_at: string;
+  updated_at: string;
+  item?: StoreItem;
+  user?: Profile;
 }

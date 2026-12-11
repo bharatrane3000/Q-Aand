@@ -58,12 +58,15 @@ export default function LoginPage() {
       return;
     }
     const supabase = createWebBrowserClient();
-    await supabase.auth.signInWithOAuth({
+    const { error: oauthErr } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
       },
     });
+    if (oauthErr) {
+      setError(oauthErr.message);
+    }
   };
 
   return (

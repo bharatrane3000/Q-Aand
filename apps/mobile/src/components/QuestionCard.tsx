@@ -54,6 +54,20 @@ export function MobileQuestionCard({
             </Text>
           </View>
         )}
+        {(question.bounty_coins ?? 0) > 0 && (
+          <View
+            style={{
+              backgroundColor: 'rgba(245,158,11,0.18)',
+              paddingHorizontal: 8,
+              paddingVertical: 3,
+              borderRadius: 999,
+            }}
+          >
+            <Text style={{ color: theme.amber, fontSize: 11, fontWeight: '800' }}>
+              🪙 +{question.bounty_coins} Bounty
+            </Text>
+          </View>
+        )}
       </View>
 
       <Text

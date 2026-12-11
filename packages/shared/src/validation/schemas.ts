@@ -63,9 +63,15 @@ export const profileUpdateSchema = z.object({
 
 export const attachmentSchema = z.object({
   name: z.string().min(1).max(200),
-  url: z.string().url(),
+  url: z
+    .string()
+    .min(1)
+    .refine(
+      (val) => val.startsWith('http://') || val.startsWith('https://') || val.startsWith('/api/'),
+      'Invalid attachment URL'
+    ),
   path: z.string().min(1).max(500),
-  mimeType: z.string().min(1).max(120),
+  mimeType: z.string().max(160).default('application/octet-stream'),
   size: z.number().int().positive(),
 });
 
@@ -97,9 +103,17 @@ export const createQuestionSchema = z.object({
     )
     .max(5, 'Maximum 5 tags allowed')
     .default([]),
-  attachments: z.array(attachmentSchema).max(5).default([]),
+  attachments: z.array(attachmentSchema).max(10).default([]),
   language_code: z.string().trim().min(2).max(10).default('en'),
   is_ai_assisted: z.boolean().optional().default(false),
+  bounty_coins: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(5000)
+    .optional()
+    .default(0)
+    .refine((v) => v === 0 || v >= 25, 'Bounty must be 0 or at least 25 Helper Coins'),
 });
 
 export const updateQuestionSchema = z.object({
@@ -119,7 +133,7 @@ export const createAnswerSchema = z.object({
     .min(10, 'Answer must be at least 10 characters')
     .max(30000, 'Answer cannot exceed 30,000 characters'),
   code_snippets: z.array(codeSnippetSchema).max(5).default([]),
-  attachments: z.array(attachmentSchema).max(5).default([]),
+  attachments: z.array(attachmentSchema).max(10).default([]),
   language_code: z.string().trim().min(2).max(10).default('en'),
 });
 
@@ -244,4 +258,79 @@ export const aiAssistSchema = z.object({
   title: z.string().max(300).optional(),
   text: z.string().min(3).max(20000),
   targetLanguage: z.string().min(2).max(10).optional().default('en'),
+});
+
+export const storePurchaseSchema = z.object({
+  item_id: z.string().uuid('Invalid store item ID'),
+  delivery_details: z
+    .object({
+      note: z.string().trim().max(500).optional().default(''),
+      contact_email: z.string().trim().email('Invalid email').optional().or(z.literal('')),
+    })
+    .optional()
+    .default({ note: '', contact_email: '' }),
+});
+
+export const storeEquipSchema = z.object({
+  category: z.enum(['card_skin', 'profile_title', 'banner_theme']),
+  item_slug: z.string().trim().max(80).nullable(),
+});
+
+export const bountyAttachSchema = z.object({
+  question_id: z.string().uuid('Invalid question ID'),
+  coins: z.coerce
+    .number()
+    .int()
+    .min(25, 'Bounty must be at least 25 Helper Coins')
+    .max(5000, 'Maximum bounty is 5,000 Helper Coins'),
+});
+
+export const adminStoreItemSchema = z.object({
+  slug: z
+    .string()
+    .trim()
+    .min(3)
+    .max(70)
+    .regex(/^[a-z0-9-]+$/, 'Slug must contain lowercase letters, numbers, and hyphens only'),
+  name: z.string().trim().min(2).max(80),
+  description: z.string().trim().min(5).max(500),
+  category: z.enum([
+    'card_skin',
+    'profile_title',
+    'banner_theme',
+    'certificate',
+    'coupon',
+    'merch',
+    'voucher',
+  ]),
+  price_coins: z.coerce.number().int().min(10).max(100000),
+  min_rank: z
+    .enum([
+      'Bronze Helper',
+      'Silver Helper',
+      'Gold Helper',
+      'Diamond Helper',
+      'Legend Helper',
+    ])
+    .default('Bronze Helper'),
+  requires_approval: z.boolean().default(false),
+  stock_remaining: z.coerce.number().int().min(0).nullable().optional().default(null),
+});
+
+export const adminRedemptionReviewSchema = z.object({
+  redemption_id: z.string().uuid(),
+  status: z.enum(['approved', 'fulfilled', 'rejected']),
+  reward_code: z.string().trim().max(120).optional().default(''),
+  notes: z.string().trim().max(500).optional().default(''),
+});
+
+export const adminCoinGrantSchema = z.object({
+  user_id: z.string().uuid(),
+  coins_delta: z.coerce
+    .number()
+    .int()
+    .min(-5000)
+    .max(10000)
+    .refine((v) => v !== 0, 'Coins adjustment cannot be 0'),
+  reason: z.string().trim().min(5, 'Audit reason is required').max(300),
 });

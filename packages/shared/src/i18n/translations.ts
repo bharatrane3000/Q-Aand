@@ -6,6 +6,7 @@ export type TranslationKey =
   | 'nav.categories'
   | 'nav.experts'
   | 'nav.leaderboard'
+  | 'nav.store'
   | 'nav.notifications'
   | 'nav.messages'
   | 'nav.saved'
@@ -38,6 +39,7 @@ export const TRANSLATIONS: Record<'en' | 'hi' | 'mr', Record<TranslationKey, str
     'nav.categories': 'Categories',
     'nav.experts': 'Experts',
     'nav.leaderboard': 'Leaderboard',
+    'nav.store': 'Reward Store',
     'nav.notifications': 'Notifications',
     'nav.messages': 'Messages',
     'nav.saved': 'Saved',
@@ -69,6 +71,7 @@ export const TRANSLATIONS: Record<'en' | 'hi' | 'mr', Record<TranslationKey, str
     'nav.categories': 'श्रेणियाँ',
     'nav.experts': 'विशेषज्ञ',
     'nav.leaderboard': 'लीडरबोर्ड',
+    'nav.store': 'रिवॉर्ड स्टोर',
     'nav.notifications': 'सूचनाएँ',
     'nav.messages': 'संदेश',
     'nav.saved': 'सहेजे गए',
@@ -100,6 +103,7 @@ export const TRANSLATIONS: Record<'en' | 'hi' | 'mr', Record<TranslationKey, str
     'nav.categories': 'श्रेण्या',
     'nav.experts': 'तज्ज्ञ',
     'nav.leaderboard': 'लीडरबोर्ड',
+    'nav.store': 'रिवॉर्ड स्टोअर',
     'nav.notifications': 'सूचना',
     'nav.messages': 'संदेश',
     'nav.saved': 'जतन केलेले',

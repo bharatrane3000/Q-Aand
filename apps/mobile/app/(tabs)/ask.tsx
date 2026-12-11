@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import * as ImagePicker from 'expo-image-picker';
 import { buildQuestionSlug, createQuestionSchema, slugify, type AttachmentMeta, type Category } from '@globalqa/shared';
 import { fetchCategories } from '@globalqa/supabase';
 import { isMobileSupabaseConfigured, supabase } from '../../src/lib/supabase';
 import { useMobileAuth } from '../../src/context/MobileAuthContext';
+import {
+  MobileAttachmentList,
+  MobileAttachmentPickerBar,
+} from '../../src/components/MobileAttachments';
+import { pickAndUploadDocuments, pickAndUploadImage } from '../../src/lib/attachments';
 
 export default function MobileAskScreen() {
   const router = useRouter();
@@ -17,6 +21,7 @@ export default function MobileAskScreen() {
   const [tagsRaw, setTagsRaw] = useState('');
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([]);
   const [similar, setSimilar] = useState<Array<{ id: string; title: string }>>([]);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -41,42 +46,52 @@ export default function MobileAskScreen() {
     return () => clearTimeout(timer);
   }, [title]);
 
-  const pickImage = async () => {
+  const attachDocuments = async () => {
     if (!userId) {
       router.push('/login');
       return;
     }
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) return;
+    setUploadingAttachment(true);
+    setError('');
+    try {
+      const { uploaded, errors } = await pickAndUploadDocuments({
+        userId,
+        bucket: 'question-attachments',
+        currentCount: attachments.length,
+      });
+      if (uploaded.length > 0) {
+        setAttachments((prev) => [...prev, ...uploaded]);
+      }
+      if (errors.length > 0) {
+        setError(errors[0] ?? 'Attachment upload error.');
+      }
+    } finally {
+      setUploadingAttachment(false);
+    }
+  };
 
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 0.8,
-    });
-    if (picked.canceled || !picked.assets[0]) return;
-
-    const asset = picked.assets[0];
-    const response = await fetch(asset.uri);
-    const blob = await response.blob();
-    const path = `${userId}/${Date.now()}-mobile.jpg`;
-    const { error: upErr } = await supabase.storage
-      .from('question-attachments')
-      .upload(path, blob, { contentType: asset.mimeType ?? 'image/jpeg' });
-    if (upErr) {
-      setError(upErr.message);
+  const attachImage = async () => {
+    if (!userId) {
+      router.push('/login');
       return;
     }
-    const { data: pub } = supabase.storage.from('question-attachments').getPublicUrl(path);
-    setAttachments((prev) => [
-      ...prev,
-      {
-        name: asset.fileName ?? 'image.jpg',
-        url: pub.publicUrl,
-        path,
-        mimeType: asset.mimeType ?? 'image/jpeg',
-        size: asset.fileSize ?? 1024,
-      },
-    ]);
+    setUploadingAttachment(true);
+    setError('');
+    try {
+      const { uploaded, error: imgErr } = await pickAndUploadImage({
+        userId,
+        bucket: 'question-attachments',
+        currentCount: attachments.length,
+      });
+      if (uploaded) {
+        setAttachments((prev) => [...prev, uploaded]);
+      }
+      if (imgErr) {
+        setError(imgErr);
+      }
+    } finally {
+      setUploadingAttachment(false);
+    }
   };
 
   const handlePublish = async () => {
@@ -278,21 +293,19 @@ export default function MobileAskScreen() {
         }}
       />
 
-      <Pressable
-        onPress={() => void pickImage()}
-        style={{
-          backgroundColor: theme.bgElevated,
-          borderColor: theme.border,
-          borderWidth: 1,
-          borderRadius: 12,
-          padding: 12,
-          alignItems: 'center',
-        }}
-      >
-        <Text style={{ color: theme.textSecondary, fontSize: 13, fontWeight: '600' }}>
-          📎 Attach Image ({attachments.length} attached)
-        </Text>
-      </Pressable>
+      <MobileAttachmentPickerBar
+        count={attachments.length}
+        uploading={uploadingAttachment}
+        theme={theme}
+        onPickFiles={() => void attachDocuments()}
+        onPickImage={() => void attachImage()}
+      />
+
+      <MobileAttachmentList
+        attachments={attachments}
+        theme={theme}
+        onRemove={(path) => setAttachments((prev) => prev.filter((item) => item.path !== path))}
+      />
 
       {error ? <Text style={{ color: theme.rose, fontSize: 13 }}>{error}</Text> : null}
 

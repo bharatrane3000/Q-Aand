@@ -14,12 +14,18 @@ import {
   createCommentSchema,
   formatRelativeTime,
   type Answer,
+  type AttachmentMeta,
   type Question,
 } from '@globalqa/shared';
 import { fetchQuestionDetail } from '@globalqa/supabase';
 import { isMobileSupabaseConfigured, supabase } from '../../src/lib/supabase';
 import { useMobileAuth } from '../../src/context/MobileAuthContext';
 import { MobileRankBadge, MobileTierBadge } from '../../src/components/RankBadge';
+import {
+  MobileAttachmentList,
+  MobileAttachmentPickerBar,
+} from '../../src/components/MobileAttachments';
+import { pickAndUploadDocuments, pickAndUploadImage } from '../../src/lib/attachments';
 
 export default function MobileQuestionDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -30,6 +36,8 @@ export default function MobileQuestionDetailScreen() {
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [loading, setLoading] = useState(true);
   const [answerText, setAnswerText] = useState('');
+  const [answerAttachments, setAnswerAttachments] = useState<AttachmentMeta[]>([]);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [commentText, setCommentText] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -72,6 +80,69 @@ export default function MobileQuestionDetailScreen() {
     else await load();
   };
 
+  const attachBounty = async (coins: number) => {
+    if (!userId || !question) {
+      router.push('/login');
+      return;
+    }
+    const { error } = await supabase.rpc('add_question_bounty', {
+      p_question_id: question.id,
+      p_coins: coins,
+      p_actor_id: userId,
+    });
+    if (error) Alert.alert('Bounty Notice', error.message);
+    else {
+      Alert.alert('Bounty Added', `+${coins} Helper Coins attached to this question!`);
+      await load();
+    }
+  };
+
+  const attachAnswerDocuments = async () => {
+    if (!userId) {
+      router.push('/login');
+      return;
+    }
+    setUploadingAttachment(true);
+    try {
+      const { uploaded, errors } = await pickAndUploadDocuments({
+        userId,
+        bucket: 'answer-attachments',
+        currentCount: answerAttachments.length,
+      });
+      if (uploaded.length > 0) {
+        setAnswerAttachments((prev) => [...prev, ...uploaded]);
+      }
+      if (errors.length > 0) {
+        Alert.alert('Attachment Notice', errors[0] ?? 'Upload failed.');
+      }
+    } finally {
+      setUploadingAttachment(false);
+    }
+  };
+
+  const attachAnswerImage = async () => {
+    if (!userId) {
+      router.push('/login');
+      return;
+    }
+    setUploadingAttachment(true);
+    try {
+      const { uploaded, error: imgErr } = await pickAndUploadImage({
+        userId,
+        bucket: 'answer-attachments',
+        currentCount: answerAttachments.length,
+      });
+      if (uploaded) {
+        setAnswerAttachments((prev) => [...prev, uploaded]);
+      }
+      if (imgErr) {
+        Alert.alert('Attachment Error', imgErr);
+      }
+    } finally {
+      setUploadingAttachment(false);
+    }
+  };
+
   const submitAnswer = async () => {
     if (!userId || !question) {
       router.push('/login');
@@ -80,6 +151,7 @@ export default function MobileQuestionDetailScreen() {
     const parsed = createAnswerSchema.safeParse({
       question_id: question.id,
       body: answerText,
+      attachments: answerAttachments,
       language_code: profile?.preferred_language ?? 'en',
     });
     if (!parsed.success) {
@@ -92,11 +164,13 @@ export default function MobileQuestionDetailScreen() {
         question_id: question.id,
         author_id: userId,
         body: parsed.data.body,
+        attachments: parsed.data.attachments,
         language_code: parsed.data.language_code,
       });
       if (error) Alert.alert('Error', error.message);
       else {
         setAnswerText('');
+        setAnswerAttachments([]);
         await load();
       }
     } finally {
@@ -165,6 +239,52 @@ export default function MobileQuestionDetailScreen() {
           {question.body}
         </Text>
 
+        {((question.bounty_coins ?? 0) > 0 ||
+          (userId === question.author_id && question.status === 'open' && !question.is_solved)) && (
+          <View
+            style={{
+              backgroundColor: 'rgba(245,158,11,0.12)',
+              borderColor: 'rgba(251,191,36,0.4)',
+              borderWidth: 1,
+              borderRadius: 10,
+              padding: 10,
+              gap: 6,
+            }}
+          >
+            <Text style={{ color: theme.amber, fontSize: 12, fontWeight: '800' }}>
+              {(question.bounty_coins ?? 0) > 0
+                ? question.bounty_awarded_to
+                  ? `✓ ${question.bounty_coins} Coins Bounty Awarded`
+                  : `🪙 Active Bounty: +${question.bounty_coins} Coins for Best Answer`
+                : '🪙 Attach a Helper Coin Bounty to get faster answers'}
+            </Text>
+            {userId === question.author_id &&
+              question.status === 'open' &&
+              !question.is_solved && (
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  {[25, 50].map((amt) => (
+                    <Pressable
+                      key={amt}
+                      onPress={() => void attachBounty(amt)}
+                      style={{
+                        backgroundColor: 'rgba(245,158,11,0.2)',
+                        borderRadius: 8,
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                      }}
+                    >
+                      <Text style={{ color: theme.amber, fontSize: 11, fontWeight: '800' }}>
+                        +{amt} Coins
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+          </View>
+        )}
+
+        <MobileAttachmentList attachments={question.attachments ?? []} theme={theme} />
+
         <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', paddingTop: 6 }}>
           <Pressable
             onPress={() => void vote('question', question.id, 1)}
@@ -223,6 +343,8 @@ export default function MobileQuestionDetailScreen() {
           )}
 
           <Text style={{ color: theme.textSecondary, fontSize: 14, lineHeight: 21 }}>{ans.body}</Text>
+
+          <MobileAttachmentList attachments={ans.attachments ?? []} theme={theme} />
 
           <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
             <Pressable
@@ -331,9 +453,23 @@ export default function MobileQuestionDetailScreen() {
               minHeight: 100,
             }}
           />
+          <MobileAttachmentPickerBar
+            count={answerAttachments.length}
+            uploading={uploadingAttachment}
+            theme={theme}
+            onPickFiles={() => void attachAnswerDocuments()}
+            onPickImage={() => void attachAnswerImage()}
+          />
+          <MobileAttachmentList
+            attachments={answerAttachments}
+            theme={theme}
+            onRemove={(path) =>
+              setAnswerAttachments((prev) => prev.filter((item) => item.path !== path))
+            }
+          />
           <Pressable
             onPress={() => void submitAnswer()}
-            disabled={submitting}
+            disabled={submitting || uploadingAttachment}
             style={{ backgroundColor: theme.accent, borderRadius: 10, paddingVertical: 12, alignItems: 'center' }}
           >
             <Text style={{ color: '#fff', fontWeight: '700' }}>

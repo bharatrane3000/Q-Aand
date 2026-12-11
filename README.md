@@ -54,11 +54,15 @@ A production-ready global Question & Answer community ecosystem consisting of:
    ```
 2. **Configure Supabase**: Follow [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md) to create a free-tier Supabase project and push `supabase/migrations/*.sql`.
 3. **Set environment variables**: Copy `.env.example` to `apps/web/.env.local` and `apps/mobile/.env`.
-4. **Run locally**:
-   ```bash
-   npm run dev:web
-   npm run dev:mobile
-   ```
+4. **Run locally on your PC (or expose globally via free Cloudflare Tunnel)**:
+   - **Local PC only**: Double-click [Start-GlobalQA.cmd](Start-GlobalQA.cmd) (or `node scripts/run-globalqa.mjs web`) to save all PostgreSQL data & uploaded files in `data/` on your PC and open `http://localhost:3000`.
+   - **PC storage + Permanent Fixed Global URL**: Double-click [Start-GlobalQA-Global.cmd](Start-GlobalQA-Global.cmd) (or run `node scripts/run-globalqa.mjs global`). Default **Tailscale Funnel** mode exposes your PC globally on one fixed `https://<device>.<tailnet>.ts.net` URL with no custom domain required (use `--tunnel cloudflare` or `CLOUDFLARE_TUNNEL_TOKEN` for Cloudflare Tunnel).
+   - Other launcher modes: `Start-GlobalQA.cmd dev` (hot reload), `Start-GlobalQA.cmd mobile` (Expo Android), `Start-GlobalQA.cmd backup` (snapshot `data/`), `Start-GlobalQA.cmd check` (run all checks & tests).
+   - Or via npm workspaces (use a folder path without `&`):
+     ```bash
+     npm run dev:web
+     npm run dev:mobile
+     ```
 5. **Run verification tests**:
    ```bash
    npm run test:db

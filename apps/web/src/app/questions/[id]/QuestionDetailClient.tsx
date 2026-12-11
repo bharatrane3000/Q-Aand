@@ -6,12 +6,11 @@ import { useRouter } from 'next/navigation';
 import {
   Bookmark,
   CheckCircle2,
+  Coins,
   Edit3,
-  FileText,
   Flag,
   Lock,
   MessageSquare,
-  Paperclip,
   Send,
   Share2,
   Sparkles,
@@ -22,7 +21,6 @@ import {
 } from 'lucide-react';
 import {
   formatRelativeTime,
-  validateUploadFile,
   type Answer,
   type AttachmentMeta,
   type CodeSnippet,
@@ -30,7 +28,9 @@ import {
 } from '@globalqa/shared';
 import { useApp } from '@/components/providers/AppProvider';
 import { createWebBrowserClient, isWebSupabaseConfigured } from '@/lib/supabase/client';
+import { uploadAttachmentFiles, uploadFolderAsZip } from '@/lib/upload-attachments';
 import { Avatar } from '@/components/ui/Avatar';
+import { AttachmentList, AttachmentPickerBar } from '@/components/ui/AttachmentList';
 import { ContributionTierBadge, RankBadge } from '@/components/ui/RankBadge';
 import { MarkdownContent } from '@/components/ui/MarkdownContent';
 import { AiAssistPanel } from '@/components/ui/AiAssistPanel';
@@ -47,13 +47,14 @@ export function QuestionDetailClient({
   currentSort: string;
 }) {
   const router = useRouter();
-  const { user, profile, language } = useApp();
+  const { user, profile, language, refreshUser } = useApp();
 
   const [question, setQuestion] = useState<Question>(initialQuestion);
   const [answers, setAnswers] = useState<Answer[]>(initialAnswers);
   const [saved, setSaved] = useState(initialSaved);
   const [statusError, setStatusError] = useState('');
   const [copiedShare, setCopiedShare] = useState(false);
+  const [addingBounty, setAddingBounty] = useState(false);
 
   // Edit question state
   const [editingQuestion, setEditingQuestion] = useState(false);
@@ -70,6 +71,7 @@ export function QuestionDetailClient({
   const [codeContent, setCodeContent] = useState('');
   const [showCodeEditor, setShowCodeEditor] = useState(false);
   const [answerAttachments, setAnswerAttachments] = useState<AttachmentMeta[]>([]);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [submittingAnswer, setSubmittingAnswer] = useState(false);
 
   // Comment drafts keyed by answerId
@@ -217,27 +219,34 @@ export function QuestionDetailClient({
     if (res.ok) router.push('/feed');
   };
 
-  const handleUploadAnswerAttachment = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !user) return;
-    const check = validateUploadFile(file, 'attachment');
-    if (!check.valid) {
-      setStatusError(check.error);
-      return;
+  const handleUploadAnswerAttachments = async (files: File[], isFolder = false) => {
+    if (!user || files.length === 0) return;
+    setStatusError('');
+    setUploadingAttachment(true);
+    try {
+      const remainingSlots = 10 - answerAttachments.length;
+      const result = isFolder
+        ? await uploadFolderAsZip({
+            files,
+            bucket: 'answer-attachments',
+            userId: user.id,
+            remainingSlots,
+          })
+        : await uploadAttachmentFiles({
+            files,
+            bucket: 'answer-attachments',
+            userId: user.id,
+            remainingSlots,
+          });
+      if (result.uploaded.length > 0) {
+        setAnswerAttachments((prev) => [...prev, ...result.uploaded]);
+      }
+      if (result.error) setStatusError(result.error);
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : 'Failed to upload attachment');
+    } finally {
+      setUploadingAttachment(false);
     }
-    const supabase = createWebBrowserClient();
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const path = `${user.id}/${Date.now()}-${safeName}`;
-    const { error } = await supabase.storage.from('answer-attachments').upload(path, file);
-    if (error) {
-      setStatusError(error.message);
-      return;
-    }
-    const { data: pub } = supabase.storage.from('answer-attachments').getPublicUrl(path);
-    setAnswerAttachments((prev) => [
-      ...prev,
-      { name: file.name, url: pub.publicUrl, path, mimeType: file.type, size: file.size },
-    ]);
   };
 
   const handleSubmitAnswer = async (e: React.FormEvent) => {
@@ -299,10 +308,44 @@ export function QuestionDetailClient({
       is_solved: true,
       status: 'solved',
       best_answer_id: answerId,
+      bounty_awarded_answer_id:
+        (prev.bounty_coins ?? 0) > 0 && !prev.bounty_awarded_to ? answerId : prev.bounty_awarded_answer_id,
+      bounty_awarded_to:
+        (prev.bounty_coins ?? 0) > 0 && !prev.bounty_awarded_to
+          ? answers.find((a) => a.id === answerId)?.author_id ?? prev.bounty_awarded_to
+          : prev.bounty_awarded_to,
     }));
     setAnswers((prev) =>
       prev.map((a) => ({ ...a, is_best_answer: a.id === answerId }))
     );
+    void refreshUser();
+  };
+
+  const handleAddBounty = async (coins: number) => {
+    setStatusError('');
+    setAddingBounty(true);
+    try {
+      const res = await fetch('/api/bounties', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question_id: question.id, coins }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        result?: { bounty_coins?: number };
+      };
+      if (!res.ok) {
+        setStatusError(data.error ?? 'Could not attach bounty');
+        return;
+      }
+      setQuestion((prev) => ({
+        ...prev,
+        bounty_coins: data.result?.bounty_coins ?? (prev.bounty_coins ?? 0) + coins,
+      }));
+      await refreshUser();
+    } finally {
+      setAddingBounty(false);
+    }
   };
 
   const handleVerifiedHelpfulBonus = async (answerId: string) => {
@@ -432,6 +475,20 @@ export function QuestionDetailClient({
                 <Lock className="w-3.5 h-3.5" /> Closed
               </span>
             )}
+            {(question.bounty_coins ?? 0) > 0 && (
+              <span
+                className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full border ${
+                  question.bounty_awarded_to
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                    : 'bg-amber-500/15 text-amber-300 border-amber-400/45'
+                }`}
+              >
+                <Coins className="w-3.5 h-3.5" />
+                {question.bounty_awarded_to
+                  ? `${question.bounty_coins} Coins Awarded to Best Answer`
+                  : `+${question.bounty_coins} Coins Bounty`}
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -518,6 +575,45 @@ export function QuestionDetailClient({
             <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)] leading-snug">
               {question.title}
             </h1>
+            {((question.bounty_coins ?? 0) > 0 ||
+              (isOwner && question.status === 'open' && !question.is_solved)) && (
+              <div className="elevated-surface p-3.5 border border-amber-500/30 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs">
+                  <Coins className="w-4 h-4 text-amber-400 shrink-0" />
+                  {(question.bounty_coins ?? 0) > 0 ? (
+                    <span className="text-amber-200 font-semibold">
+                      {question.bounty_awarded_to
+                        ? `Bounty of ${question.bounty_coins} Helper Coins was awarded to the Best Answer author.`
+                        : `Active Bounty: Win +${question.bounty_coins} Helper Coins (plus +50 Reputation) when selected as Best Answer!`}
+                    </span>
+                  ) : (
+                    <span className="text-[var(--text-secondary)]">
+                      Want faster expert answers? Attach a Helper Coin bounty (your balance:{' '}
+                      <strong className="text-amber-300">
+                        {(profile?.coin_balance ?? 0).toLocaleString()} Coins
+                      </strong>
+                      ).
+                    </span>
+                  )}
+                </div>
+
+                {isOwner && question.status === 'open' && !question.is_solved && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {[25, 50, 100].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        disabled={addingBounty || (profile?.coin_balance ?? 0) < amt}
+                        onClick={() => void handleAddBounty(amt)}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-[11px] font-bold disabled:opacity-40"
+                      >
+                        +{amt} Coins
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             <MarkdownContent content={question.body} />
           </>
         )}
@@ -526,20 +622,7 @@ export function QuestionDetailClient({
         {question.attachments && question.attachments.length > 0 && (
           <div className="space-y-2 pt-2">
             <div className="text-xs font-semibold text-[var(--text-muted)]">Attachments</div>
-            <div className="flex flex-wrap gap-2">
-              {question.attachments.map((att) => (
-                <a
-                  key={att.path}
-                  href={att.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs hover:border-indigo-500/40"
-                >
-                  <FileText className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>{att.name}</span>
-                </a>
-              ))}
-            </div>
+            <AttachmentList attachments={question.attachments} />
           </div>
         )}
 
@@ -774,20 +857,7 @@ export function QuestionDetailClient({
               )}
 
               {ans.attachments && ans.attachments.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {ans.attachments.map((att) => (
-                    <a
-                      key={att.path}
-                      href={att.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs"
-                    >
-                      <FileText className="w-3.5 h-3.5 text-indigo-400" />
-                      {att.name}
-                    </a>
-                  ))}
-                </div>
+                <AttachmentList attachments={ans.attachments} />
               )}
 
               {/* Answer Controls */}
@@ -970,26 +1040,29 @@ export function QuestionDetailClient({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-xs cursor-pointer">
-              <Paperclip className="w-3.5 h-3.5" />
-              <span>Attach Image / File</span>
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp,application/pdf,text/plain"
-                onChange={handleUploadAnswerAttachment}
-                className="hidden"
-              />
-            </label>
-
-            <button
-              type="submit"
-              disabled={submittingAnswer}
-              className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-50"
-            >
-              <Send className="w-4 h-4" />
-              <span>{submittingAnswer ? 'Submitting...' : 'Submit Answer (+2 pts)'}</span>
-            </button>
+          <div className="space-y-3">
+            <AttachmentPickerBar
+              uploading={uploadingAttachment}
+              count={answerAttachments.length}
+              onSelectFiles={(files) => void handleUploadAnswerAttachments(files, false)}
+              onSelectFolder={(files) => void handleUploadAnswerAttachments(files, true)}
+            />
+            <AttachmentList
+              attachments={answerAttachments}
+              onRemove={(path) =>
+                setAnswerAttachments((prev) => prev.filter((a) => a.path !== path))
+              }
+            />
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={submittingAnswer || uploadingAttachment}
+                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-50"
+              >
+                <Send className="w-4 h-4" />
+                <span>{submittingAnswer ? 'Submitting...' : 'Submit Answer (+2 pts)'}</span>
+              </button>
+            </div>
           </div>
         </form>
       )}

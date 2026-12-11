@@ -17,7 +17,14 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "test:db": "vitest run tests/db"
+    "test:db": "vitest run tests/db",
+    "setup": "node scripts/run-globalqa.mjs check",
+    "win:start": "node scripts/run-globalqa.mjs web",
+    "win:global": "node scripts/run-globalqa.mjs global",
+    "win:dev": "node scripts/run-globalqa.mjs dev",
+    "win:build": "node scripts/run-globalqa.mjs build",
+    "win:mobile": "node scripts/run-globalqa.mjs mobile",
+    "win:backup": "node scripts/run-globalqa.mjs backup"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.14",

@@ -4,24 +4,35 @@ import { Platform } from 'react-native';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
-import { isSupabaseConfigured } from '@globalqa/supabase';
+import {
+  createHttpLocalTransport,
+  createLocalBackendClient,
+  isLocalBackendMode,
+  isSupabaseConfigured,
+} from '@globalqa/supabase';
 
+const backendMode = process.env.EXPO_PUBLIC_BACKEND_MODE ?? 'local';
+const webApiUrl = process.env.EXPO_PUBLIC_WEB_API_URL ?? 'http://localhost:3000';
 const supabaseUrl =
   process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'https://placeholder.supabase.co';
 const supabaseAnonKey =
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? 'placeholder-anon-key';
 
 export const isMobileSupabaseConfigured = () =>
-  isSupabaseConfigured(supabaseUrl, supabaseAnonKey);
+  isLocalBackendMode(backendMode)
+    ? Boolean(webApiUrl && webApiUrl.startsWith('http'))
+    : isSupabaseConfigured(supabaseUrl, supabaseAnonKey);
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    storage: AsyncStorage,
-    autoRefreshToken: true,
-    persistSession: true,
-    detectSessionInUrl: false,
-  },
-});
+export const supabase = isLocalBackendMode(backendMode)
+  ? createLocalBackendClient(createHttpLocalTransport(webApiUrl, AsyncStorage))
+  : createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        storage: AsyncStorage,
+        autoRefreshToken: true,
+        persistSession: true,
+        detectSessionInUrl: false,
+      },
+    });
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({

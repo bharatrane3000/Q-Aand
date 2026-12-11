@@ -2,6 +2,7 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   transpilePackages: ['@globalqa/shared', '@globalqa/supabase'],
+  serverExternalPackages: ['@electric-sql/pglite'],
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: '**.supabase.co' },

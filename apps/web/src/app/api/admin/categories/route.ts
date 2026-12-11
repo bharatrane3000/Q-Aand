@@ -2,6 +2,26 @@ import { NextRequest, NextResponse } from 'next/server';
 import { categoryManageSchema } from '@globalqa/shared';
 import { requireStaff } from '@/lib/admin-auth';
 
+export async function GET() {
+  try {
+    const guard = await requireStaff(false);
+    if (!guard.ok) return guard.response;
+
+    const { data, error } = await guard.adminClient
+      .from('categories')
+      .select('*')
+      .order('sort_order', { ascending: true });
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ categories: data ?? [] });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Failed to list categories' },
+      { status: 500 }
+    );
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     const guard = await requireStaff(true);

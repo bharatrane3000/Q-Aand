@@ -7,40 +7,52 @@ export async function GET() {
     if (!guard.ok) return guard.response;
     const { adminClient } = guard;
 
-    const [{ data: reports }, { data: appeals }, { data: questions }, { data: answers }, { data: announcements }] =
-      await Promise.all([
-        adminClient
-          .from('reports')
-          .select('*, reporter:profiles!reports_reporter_id_fkey(username, display_name)')
-          .order('created_at', { ascending: false })
-          .limit(60),
-        adminClient
-          .from('appeals')
-          .select('*, appellant:profiles!appeals_user_id_fkey(username, display_name)')
-          .order('created_at', { ascending: false })
-          .limit(40),
-        adminClient
-          .from('questions')
-          .select('id, title, status, answers_count, created_at, author:profiles!questions_author_id_fkey(username)')
-          .order('created_at', { ascending: false })
-          .limit(50),
-        adminClient
-          .from('answers')
-          .select('id, question_id, body, is_removed, vote_score, created_at, author:profiles!answers_author_id_fkey(username)')
-          .order('created_at', { ascending: false })
-          .limit(50),
-        adminClient
-          .from('announcements')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .limit(20),
-      ]);
+    const [
+      { data: reports },
+      { data: appeals },
+      { data: questions },
+      { data: answers },
+      { data: comments },
+      { data: announcements },
+    ] = await Promise.all([
+      adminClient
+        .from('reports')
+        .select('*, reporter:profiles!reports_reporter_id_fkey(username, display_name)')
+        .order('created_at', { ascending: false })
+        .limit(80),
+      adminClient
+        .from('appeals')
+        .select('*, appellant:profiles!appeals_user_id_fkey(username, display_name)')
+        .order('created_at', { ascending: false })
+        .limit(50),
+      adminClient
+        .from('questions')
+        .select('id, title, status, is_solved, answers_count, vote_score, created_at, author:profiles!questions_author_id_fkey(username)')
+        .order('created_at', { ascending: false })
+        .limit(80),
+      adminClient
+        .from('answers')
+        .select('id, question_id, body, is_removed, is_best_answer, helpful_count, vote_score, created_at, author:profiles!answers_author_id_fkey(username)')
+        .order('created_at', { ascending: false })
+        .limit(80),
+      adminClient
+        .from('comments')
+        .select('id, answer_id, question_id, body, is_removed, is_helpful, created_at, author:profiles!comments_author_id_fkey(username)')
+        .order('created_at', { ascending: false })
+        .limit(80),
+      adminClient
+        .from('announcements')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(30),
+    ]);
 
     return NextResponse.json({
       reports: reports ?? [],
       appeals: appeals ?? [],
       questions: questions ?? [],
       answers: answers ?? [],
+      comments: comments ?? [],
       announcements: announcements ?? [],
     });
   } catch (err) {
@@ -72,7 +84,7 @@ export async function POST(request: NextRequest) {
           status,
           resolved_by: actorId,
           resolution_notes: resolutionNotes,
-          resolved_at: new Date().toISOString(),
+          resolved_at: status === 'reviewing' ? null : new Date().toISOString(),
         })
         .eq('id', reportId);
       if (error) return NextResponse.json({ error: error.message }, { status: 400 });
@@ -95,22 +107,27 @@ export async function POST(request: NextRequest) {
         reason?: string;
       };
 
+      let updateErr: { message: string } | null = null;
       if (targetType === 'question') {
-        await adminClient
+        const { error } = await adminClient
           .from('questions')
           .update({ status: remove ? 'removed' : 'open' })
           .eq('id', targetId);
+        updateErr = error;
       } else if (targetType === 'answer') {
-        await adminClient
+        const { error } = await adminClient
           .from('answers')
           .update({ is_removed: remove })
           .eq('id', targetId);
+        updateErr = error;
       } else if (targetType === 'comment') {
-        await adminClient
+        const { error } = await adminClient
           .from('comments')
           .update({ is_removed: remove })
           .eq('id', targetId);
+        updateErr = error;
       }
+      if (updateErr) return NextResponse.json({ error: updateErr.message }, { status: 400 });
 
       await adminClient.from('moderation_logs').insert({
         actor_id: actorId,
@@ -120,6 +137,43 @@ export async function POST(request: NextRequest) {
         reason,
       });
       return NextResponse.json({ ok: true });
+    }
+
+    if (action === 'toggle_question_status') {
+      const { questionId, status, reason = 'Staff status update' } = body as {
+        questionId: string;
+        status: 'open' | 'closed';
+        reason?: string;
+      };
+      const { error } = await adminClient
+        .from('questions')
+        .update({
+          status,
+          closed_reason: status === 'closed' ? reason : null,
+          closed_by: status === 'closed' ? actorId : null,
+          closed_at: status === 'closed' ? new Date().toISOString() : null,
+        })
+        .eq('id', questionId);
+      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+      await adminClient.from('moderation_logs').insert({
+        actor_id: actorId,
+        action: `question_${status}`,
+        target_type: 'question',
+        target_id: questionId,
+        reason,
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (action === 'mark_answer_helpful') {
+      const { answerId } = body as { answerId: string };
+      const { data, error } = await adminClient.rpc('award_verified_helpful_bonus', {
+        p_answer_id: answerId,
+        p_marker_id: actorId,
+      });
+      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+      return NextResponse.json({ ok: Boolean(data) });
     }
 
     if (action === 'review_appeal') {
@@ -178,6 +232,33 @@ export async function POST(request: NextRequest) {
         target_type: 'announcement',
         reason: title,
       });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (action === 'toggle_announcement') {
+      const { announcementId, isActive } = body as { announcementId: string; isActive: boolean };
+      const { error } = await adminClient
+        .from('announcements')
+        .update({ is_active: isActive })
+        .eq('id', announcementId);
+      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+      await adminClient.from('moderation_logs').insert({
+        actor_id: actorId,
+        action: isActive ? 'announcement_activated' : 'announcement_archived',
+        target_type: 'announcement',
+        target_id: announcementId,
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    if (action === 'delete_announcement') {
+      const { announcementId } = body as { announcementId: string };
+      const { error } = await adminClient
+        .from('announcements')
+        .delete()
+        .eq('id', announcementId);
+      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
       return NextResponse.json({ ok: true });
     }
 

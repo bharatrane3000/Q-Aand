@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   Bell,
   ChevronDown,
+  Coins,
   Compass,
   Globe,
   LogOut,
@@ -16,6 +17,7 @@ import {
   Search,
   Settings,
   ShieldAlert,
+  ShoppingBag,
   Sun,
   User as UserIcon,
   X,
@@ -132,6 +134,15 @@ export function Navbar() {
           {user && profile ? (
             <>
               <Link
+                href="/store"
+                title="Helper Coins Reward Store"
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-amber-400/35 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 text-xs font-bold transition whitespace-nowrap"
+              >
+                <Coins className="w-3.5 h-3.5 text-amber-400" />
+                <span>{(profile.coin_balance ?? 0).toLocaleString()}</span>
+              </Link>
+
+              <Link
                 href="/messages"
                 aria-label="Messages"
                 className="relative p-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
@@ -190,6 +201,18 @@ export function Navbar() {
                       className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm hover:bg-white/5"
                     >
                       <UserIcon className="w-4 h-4" /> {t('nav.profile')}
+                    </Link>
+                    <Link
+                      href="/store"
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="flex items-center justify-between px-3 py-2 rounded-lg text-sm text-amber-300 hover:bg-amber-500/10"
+                    >
+                      <span className="flex items-center gap-2">
+                        <ShoppingBag className="w-4 h-4" /> {t('nav.store')}
+                      </span>
+                      <span className="text-xs font-bold">
+                        {(profile.coin_balance ?? 0).toLocaleString()}
+                      </span>
                     </Link>
                     <Link
                       href="/settings"
@@ -257,6 +280,7 @@ export function Navbar() {
               { href: '/categories', label: t('nav.categories') },
               { href: '/experts', label: t('nav.experts') },
               { href: '/leaderboard', label: t('nav.leaderboard') },
+              { href: '/store', label: t('nav.store') },
               { href: '/saved', label: t('nav.saved') },
               { href: '/help', label: 'Help Center' },
               { href: '/guidelines', label: 'Guidelines' },

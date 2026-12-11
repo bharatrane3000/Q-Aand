@@ -5,6 +5,10 @@ export interface SupabaseEnvConfig {
   anonKey: string;
 }
 
+export function isLocalBackendMode(mode?: string | null): boolean {
+  return (mode ?? '').trim().toLowerCase() === 'local';
+}
+
 export function isSupabaseConfigured(url?: string | null, key?: string | null): boolean {
   return Boolean(
     url &&

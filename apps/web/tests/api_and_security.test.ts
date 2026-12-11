@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { checkSlidingWindowRateLimit } from '../src/lib/rate-limit';
 import { POST as aiAssistPost } from '../src/app/api/ai/assist/route';
 import { GET as healthGet } from '../src/app/api/health/route';
+import { buildZipArchive } from '../src/lib/zip-folder';
 import { NextRequest } from 'next/server';
 
 describe('Web API & Security Guards', () => {
@@ -56,5 +57,34 @@ describe('Web API & Security Guards', () => {
     });
     const res = await aiAssistPost(req);
     expect(res.status).toBe(400);
+  });
+
+  it('packages folders into a valid PKZIP archive with headers and entries', () => {
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    const zipBytes = buildZipArchive([
+      {
+        path: 'my-app/README.md',
+        bytes: encoder.encode('# Hello ZIP'),
+        lastModified: 1700000000000,
+      },
+      {
+        path: 'my-app/bin/app.apk',
+        bytes: new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x01, 0x02]),
+        lastModified: 1700000000000,
+      },
+    ]);
+
+    const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength);
+    // Local file header signature: 0x04034b50 ('PK\x03\x04')
+    expect(view.getUint32(0, true)).toBe(0x04034b50);
+    // End of central directory signature at last 22 bytes: 0x06054b50 ('PK\x05\x06')
+    expect(view.getUint32(zipBytes.length - 22, true)).toBe(0x06054b50);
+    expect(view.getUint16(zipBytes.length - 14, true)).toBe(2);
+
+    const text = decoder.decode(zipBytes);
+    expect(text).toContain('my-app/README.md');
+    expect(text).toContain('my-app/bin/app.apk');
+    expect(text).toContain('# Hello ZIP');
   });
 });

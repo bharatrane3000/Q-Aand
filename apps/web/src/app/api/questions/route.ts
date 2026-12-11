@@ -58,8 +58,31 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { title, body: description, category_id, tags, attachments, language_code, is_ai_assisted } =
-      parsed.data;
+    const {
+      title,
+      body: description,
+      category_id,
+      tags,
+      attachments,
+      language_code,
+      is_ai_assisted,
+      bounty_coins = 0,
+    } = parsed.data;
+
+    if (bounty_coins > 0) {
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('coin_balance')
+        .eq('id', user.id)
+        .maybeSingle();
+      const bal = Number(prof?.coin_balance ?? 0);
+      if (bal < bounty_coins) {
+        return NextResponse.json(
+          { error: `Insufficient Helper Coins for bounty (have ${bal}, need ${bounty_coins})` },
+          { status: 400 }
+        );
+      }
+    }
 
     const { data: created, error: qError } = await supabase
       .from('questions')
@@ -116,6 +139,17 @@ export async function POST(request: NextRequest) {
         await supabase
           .from('question_tags')
           .insert({ question_id: created.id, tag_id: tagRow.id });
+      }
+    }
+
+    if (bounty_coins > 0) {
+      const { data: bountyRes, error: bountyErr } = await supabase.rpc('add_question_bounty', {
+        p_question_id: created.id,
+        p_coins: bounty_coins,
+        p_actor_id: user.id,
+      });
+      if (!bountyErr && bountyRes && typeof bountyRes === 'object') {
+        created.bounty_coins = (bountyRes as { bounty_coins?: number }).bounty_coins ?? bounty_coins;
       }
     }
 

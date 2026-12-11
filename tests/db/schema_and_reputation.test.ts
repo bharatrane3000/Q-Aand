@@ -342,4 +342,137 @@ describe('PostgreSQL Schema, Reputation Engine, Ranks, Expert Verification & Lea
       db.query(`SELECT public.select_best_answer($1, $2, $3)`, [q.rows[0].id, a.rows[0].id, USER_ALICE])
     ).rejects.toThrow(/mismatch/i);
   });
+
+  it('syncs Helper Coins 1:1 with reputation, enforces Store purchases without lowering rank, pays Question Bounties, and refunds rejected redemptions', async () => {
+    // 1. Verify direct coin_balance/skin spoofing is blocked cleanly
+    await setAuthUid(USER_CAROL);
+    await db.exec(
+      `SET LOCAL ROLE authenticated; UPDATE public.profiles SET coin_balance = 99999, equipped_card_skin = 'skin-royal-dragon' WHERE id = '${USER_CAROL}'; RESET ROLE;`
+    );
+    let carol = await db.query<{
+      coin_balance: number;
+      reputation_points: number;
+      equipped_card_skin: string | null;
+      rank_level: string;
+    }>('SELECT coin_balance, reputation_points, equipped_card_skin, rank_level FROM public.profiles WHERE id = $1', [
+      USER_CAROL,
+    ]);
+    expect(carol.rows[0].coin_balance).toBe(3);
+    expect(carol.rows[0].equipped_card_skin).toBeNull();
+
+    // 2. Grant 600 reputation -> Carol reaches Silver Helper (603) and earns +600 Helper Coins automatically (603)
+    await setAuthUid(null);
+    await db.query(
+      `SELECT public.apply_reputation_event($1, $2, 'admin_adjustment', 600, 'test', $2, 'coins-sync-carol', 'Grant silver threshold')`,
+      [USER_CAROL, USER_ADMIN]
+    );
+    carol = await db.query(
+      'SELECT coin_balance, reputation_points, equipped_card_skin, rank_level FROM public.profiles WHERE id = $1',
+      [USER_CAROL]
+    );
+    expect(carol.rows[0].rank_level).toBe('Silver Helper');
+    expect(carol.rows[0].reputation_points).toBe(603);
+    expect(carol.rows[0].coin_balance).toBe(603);
+
+    // 3. Carol buys Cyber Neon Shield Skin (250 Coins, Silver+ required) -> Rank stays Silver (603 rep), Coins drop to 353!
+    const skinItem = await db.query<{ id: string }>(
+      `SELECT id FROM public.store_items WHERE slug = 'skin-cyber-neon'`
+    );
+    await setAuthUid(USER_CAROL);
+    await db.query(`SELECT public.purchase_store_item($1, '{}'::jsonb, $2)`, [
+      skinItem.rows[0].id,
+      USER_CAROL,
+    ]);
+    carol = await db.query(
+      'SELECT coin_balance, reputation_points, equipped_card_skin, rank_level FROM public.profiles WHERE id = $1',
+      [USER_CAROL]
+    );
+    expect(carol.rows[0].coin_balance).toBe(353);
+    expect(carol.rows[0].reputation_points).toBe(603);
+    expect(carol.rows[0].rank_level).toBe('Silver Helper');
+    expect(carol.rows[0].equipped_card_skin).toBe('skin-cyber-neon');
+
+    // 4. Alice cannot purchase a Silver+ coupon both because Bronze rank and recent spam penalty
+    const couponItem = await db.query<{ id: string }>(
+      `SELECT id FROM public.store_items WHERE slug = 'coupon-cloud-devtools'`
+    );
+    await setAuthUid(USER_ALICE);
+    await expect(
+      db.query(`SELECT public.purchase_store_item($1, '{}'::jsonb, $2)`, [
+        couponItem.rows[0].id,
+        USER_ALICE,
+      ])
+    ).rejects.toThrow(/Silver Helper/i);
+
+    // 5. Carol attaches a +100 Coin Bounty on an open question and Bob wins it via select_best_answer
+    const cat = await db.query<{ id: string }>(
+      `SELECT id FROM public.categories WHERE slug = 'programming'`
+    );
+    await setAuthUid(USER_CAROL);
+    const bountyQ = await db.query<{ id: string }>(
+      `INSERT INTO public.questions (author_id, category_id, title, slug, body)
+       VALUES ($1, $2, 'Need clean PostgreSQL atomic wallet design with bounty?', 'bounty-wallet-q-test',
+       'How do we pay bounties atomically when a Best Answer gets selected in PostgreSQL?')
+       RETURNING id`,
+      [USER_CAROL, cat.rows[0].id]
+    );
+    const bqId = bountyQ.rows[0].id;
+    await db.query(`SELECT public.add_question_bounty($1, 100, $2)`, [bqId, USER_CAROL]);
+
+    carol = await db.query(
+      'SELECT coin_balance, reputation_points, equipped_card_skin, rank_level FROM public.profiles WHERE id = $1',
+      [USER_CAROL]
+    );
+    expect(carol.rows[0].coin_balance).toBe(253);
+
+    await setAuthUid(USER_BOB);
+    const bobBefore = await db.query<{ coin_balance: number }>(
+      'SELECT coin_balance FROM public.profiles WHERE id = $1',
+      [USER_BOB]
+    );
+    const bobAns = await db.query<{ id: string }>(
+      `INSERT INTO public.answers (question_id, author_id, body)
+       VALUES ($1, $2, 'Use FOR UPDATE row locking inside a SECURITY DEFINER function triggered by best answer.')
+       RETURNING id`,
+      [bqId, USER_BOB]
+    );
+
+    await setAuthUid(USER_CAROL);
+    await db.query(`SELECT public.select_best_answer($1, $2, $3)`, [
+      bqId,
+      bobAns.rows[0].id,
+      USER_CAROL,
+    ]);
+
+    const bobAfter = await db.query<{ coin_balance: number }>(
+      'SELECT coin_balance FROM public.profiles WHERE id = $1',
+      [USER_BOB]
+    );
+    // +2 (answer submitted) + 50 (best answer rep->coin) + 100 (bounty reward) = +152 coins!
+    expect(bobAfter.rows[0].coin_balance - bobBefore.rows[0].coin_balance).toBe(152);
+
+    // 6. Redemption rejection refunds coins back to Bob
+    await setAuthUid(USER_BOB);
+    const redRes = await db.query<{ purchase_store_item: { redemption_id: string } }>(
+      `SELECT public.purchase_store_item($1, '{}'::jsonb, $2)`,
+      [couponItem.rows[0].id, USER_BOB]
+    );
+    const redemptionId = redRes.rows[0].purchase_store_item.redemption_id;
+    const bobAfterBuy = await db.query<{ coin_balance: number }>(
+      'SELECT coin_balance FROM public.profiles WHERE id = $1',
+      [USER_BOB]
+    );
+    expect(bobAfterBuy.rows[0].coin_balance).toBe(bobAfter.rows[0].coin_balance - 600);
+
+    await setAuthUid(null);
+    await db.query(
+      `SELECT public.review_store_redemption($1, 'rejected', NULL, 'Out of regional codes', $2)`,
+      [redemptionId, USER_ADMIN]
+    );
+    const bobAfterRefund = await db.query<{ coin_balance: number }>(
+      'SELECT coin_balance FROM public.profiles WHERE id = $1',
+      [USER_BOB]
+    );
+    expect(bobAfterRefund.rows[0].coin_balance).toBe(bobAfter.rows[0].coin_balance);
+  });
 });
