@@ -416,44 +416,44 @@ export function UserRankIdCard({
           {/* Bottom Stats Strip */}
           <g>
             <text
-              x="104"
-              y="320"
+              x="116"
+              y="314"
               textAnchor="middle"
               fill="#ffffff"
-              fontSize="15"
+              fontSize="14"
               fontWeight="900"
               fontFamily="system-ui, -apple-system, sans-serif"
             >
               {card.answersCount}
             </text>
             <text
-              x="104"
-              y="333"
+              x="116"
+              y="326"
               textAnchor="middle"
               fill={theme.framePrimary}
-              fontSize="7.5"
+              fontSize="6.8"
               fontWeight="800"
-              letterSpacing="0.8"
+              letterSpacing="0.5"
               fontFamily="system-ui, -apple-system, sans-serif"
             >
               ANSWERS
             </text>
 
             <line
-              x1="132"
-              y1="305"
-              x2="132"
-              y2="335"
+              x1="138"
+              y1="301"
+              x2="138"
+              y2="329"
               stroke={theme.framePrimary}
               strokeOpacity="0.35"
             />
 
             <text
               x="160"
-              y="320"
+              y="314"
               textAnchor="middle"
               fill="#ffffff"
-              fontSize="15"
+              fontSize="14"
               fontWeight="900"
               fontFamily="system-ui, -apple-system, sans-serif"
             >
@@ -461,45 +461,45 @@ export function UserRankIdCard({
             </text>
             <text
               x="160"
-              y="333"
+              y="326"
               textAnchor="middle"
               fill={theme.framePrimary}
-              fontSize="7.5"
+              fontSize="6.8"
               fontWeight="800"
-              letterSpacing="0.8"
+              letterSpacing="0.5"
               fontFamily="system-ui, -apple-system, sans-serif"
             >
               BEST ANS
             </text>
 
             <line
-              x1="188"
-              y1="305"
-              x2="188"
-              y2="335"
+              x1="182"
+              y1="301"
+              x2="182"
+              y2="329"
               stroke={theme.framePrimary}
               strokeOpacity="0.35"
             />
 
             <text
-              x="216"
-              y="320"
+              x="204"
+              y="314"
               textAnchor="middle"
               fill="#ffffff"
-              fontSize="15"
+              fontSize="14"
               fontWeight="900"
               fontFamily="system-ui, -apple-system, sans-serif"
             >
               {card.memberSinceYear ?? card.helpfulCount ?? 0}
             </text>
             <text
-              x="216"
-              y="333"
+              x="204"
+              y="326"
               textAnchor="middle"
               fill={theme.framePrimary}
-              fontSize="7.5"
+              fontSize="6.8"
               fontWeight="800"
-              letterSpacing="0.8"
+              letterSpacing="0.5"
               fontFamily="system-ui, -apple-system, sans-serif"
             >
               {card.memberSinceYear ? 'SINCE' : 'HELPFUL'}
@@ -509,10 +509,10 @@ export function UserRankIdCard({
           {/* Serial Number at Shield Apex */}
           <text
             x="160"
-            y="360"
+            y="347"
             textAnchor="middle"
             fill={theme.frameHighlight}
-            fontSize="9"
+            fontSize="8"
             fontWeight="700"
             letterSpacing="1.2"
             fontFamily="ui-monospace, SFMono-Regular, monospace"

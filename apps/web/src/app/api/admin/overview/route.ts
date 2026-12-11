@@ -21,6 +21,7 @@ export async function GET() {
       recentLogs,
       repLedgerRes,
       topCatsRes,
+      allQCatRes,
       topUsersRes,
     ] = await Promise.all([
       adminClient.from('users').select('id', { count: 'exact', head: true }),
@@ -55,8 +56,11 @@ export async function GET() {
       adminClient
         .from('categories')
         .select('id, name, slug, color, question_count, is_active')
-        .order('question_count', { ascending: false })
-        .limit(8),
+        .order('sort_order', { ascending: true }),
+      adminClient
+        .from('questions')
+        .select('category_id')
+        .neq('status', 'removed'),
       adminClient
         .from('profiles')
         .select('id, username, display_name, reputation_points, rank_level, contribution_tier')
@@ -83,6 +87,25 @@ export async function GET() {
       user: profileMap.get(String(row.user_id ?? '')) ?? null,
     }));
 
+    const catCounts = new Map<string, number>();
+    for (const q of (allQCatRes.data ?? []) as Array<{ category_id?: string | null }>) {
+      if (q.category_id) catCounts.set(q.category_id, (catCounts.get(q.category_id) ?? 0) + 1);
+    }
+    const topCategories = ((topCatsRes.data ?? []) as Array<{
+      id: string;
+      name: string;
+      slug: string;
+      color: string;
+      question_count: number;
+      is_active: boolean;
+    }>)
+      .map((c) => ({
+        ...c,
+        question_count: Math.max(c.question_count ?? 0, catCounts.get(c.id) ?? 0),
+      }))
+      .sort((a, b) => b.question_count - a.question_count)
+      .slice(0, 8);
+
     return NextResponse.json({
       analytics: {
         users: usersCount.count ?? 0,
@@ -97,7 +120,7 @@ export async function GET() {
       },
       recentLogs: recentLogs.data ?? [],
       reputationLedger,
-      topCategories: topCatsRes.data ?? [],
+      topCategories,
       topContributors: topUsersRes.data ?? [],
       runtime: {
         backendMode: isLocalBackendMode(process.env.NEXT_PUBLIC_BACKEND_MODE) ? 'local' : 'supabase',

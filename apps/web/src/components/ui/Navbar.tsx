@@ -83,7 +83,7 @@ export function Navbar() {
         </div>
 
         {/* Search Bar */}
-        <form onSubmit={handleSearch} className="flex-1 max-w-xl hidden md:flex items-center relative">
+        <form onSubmit={handleSearch} className="flex-1 min-w-[180px] max-w-xl hidden lg:flex items-center relative">
           <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 pointer-events-none" />
           <input
             type="search"

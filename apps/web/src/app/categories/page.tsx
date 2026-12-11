@@ -15,8 +15,20 @@ export default async function CategoriesPage() {
   if (isServerSupabaseConfigured()) {
     try {
       const supabase = await createServerSupabaseClient();
-      const dbCats = await fetchCategories(supabase);
-      if (dbCats.length > 0) categories = dbCats;
+      const [dbCats, qCountsRes] = await Promise.all([
+        fetchCategories(supabase),
+        supabase.from('questions').select('category_id').neq('status', 'removed'),
+      ]);
+      const countMap = new Map<string, number>();
+      for (const q of (qCountsRes.data ?? []) as Array<{ category_id?: string | null }>) {
+        if (q.category_id) countMap.set(q.category_id, (countMap.get(q.category_id) ?? 0) + 1);
+      }
+      if (dbCats.length > 0) {
+        categories = dbCats.map((cat) => ({
+          ...cat,
+          question_count: Math.max(cat.question_count ?? 0, countMap.get(cat.id) ?? 0),
+        }));
+      }
     } catch {
       // Fallback display of default categories metadata if DB not migrated yet
     }
