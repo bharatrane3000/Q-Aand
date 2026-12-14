@@ -58,6 +58,37 @@ export default function RegisterPage() {
     setLoading(true);
     try {
       const supabase = createWebBrowserClient();
+
+      // Try instant server-side registration (auto-confirmed, skips verification email & SMTP limits)
+      const apiRes = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(parsed.data),
+      });
+      const apiData = (await apiRes.json().catch(() => ({}))) as {
+        ok?: boolean;
+        fallbackClientSignup?: boolean;
+        error?: string;
+      };
+
+      if (!apiRes.ok) {
+        setError(formatRegisterError(apiData.error ?? 'Registration failed'));
+        return;
+      }
+
+      if (!apiData.fallbackClientSignup) {
+        const { error: loginErr } = await supabase.auth.signInWithPassword({
+          email: parsed.data.email,
+          password: parsed.data.password,
+        });
+        if (loginErr) {
+          setError(formatRegisterError(loginErr.message));
+          return;
+        }
+        window.location.href = '/feed';
+        return;
+      }
+
       const { data: existingUsername } = await supabase
         .from('profiles')
         .select('id')
